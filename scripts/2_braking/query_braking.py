@@ -7,6 +7,7 @@ import time
 
 from mosaicolabs import MosaicoClient, Query, QueryOntologyCatalog, QuerySequence
 
+from mosaico_nuscenes.brake_lib import CAUSE_EN
 from mosaico_nuscenes.ontology_nuscenes import BrakeEvent as BE
 
 ap = argparse.ArgumentParser()
@@ -40,7 +41,7 @@ with MosaicoClient.connect(args.host, args.port) as client:
                     for msg in sh.get_topic_handler(next(x for x in sh.topics if x.lstrip("/") == "events/brake")) \
                             .get_data_streamer(start_timestamp_ns=c.timerange.start, end_timestamp_ns=c.timerange.end + 1):
                         e = msg.get_data(BE)
-                        hits.append(f"    {scene}  {e.cause_main:8s} {e.v_start * 3.6:3.0f}->{e.v_min * 3.6:3.0f} km/h  "
+                        hits.append(f"    {scene}  {CAUSE_EN.get(e.cause_main, e.cause_main):10s} {e.v_start * 3.6:3.0f}->{e.v_min * 3.6:3.0f} km/h  "
                                     f"peak {e.peak_decel:5.2f} m/s2  brake {e.brake_max_bar:4.1f} bar")
         print(f"{name}: {len(hits)} braking events in {1000 * (time.time() - t):.0f} ms")
         print("\n".join(hits) if hits else "    none")

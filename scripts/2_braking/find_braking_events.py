@@ -127,10 +127,13 @@ df = pd.DataFrame(rows)
 df.to_csv(out / f"eventi_{args.source}.csv", index=False)
 print(f"\n{len(events)} braking events ({args.source})\n")
 if len(df):
-    print(df[["scene", "t_start_s", "duration_s", "v_start", "v_min", "peak_decel", "brake_max_bar", "used_pedal",
-              "cause_main", "confidence", "dist_pedone_m", "dist_veicolo_m", "dist_ostacolo_m", "dist_strisce_m",
-              "dist_stop_m", "stop_type", "curve_deg", "vehicle_merging"]].round(2).to_string(index=False))
-    print("\nMain causes:", df.cause_main.value_counts().to_dict())
+    show = df.assign(cause_main=df.cause_main.map(B.CAUSE_EN)).rename(columns={
+        f"dist_{k}_m": f"dist_{v.replace(' ', '_')}_m" for k, v in B.CAUSE_EN.items()})
+    print(show[["scene", "t_start_s", "duration_s", "v_start", "v_min", "peak_decel", "brake_max_bar", "used_pedal",
+                "cause_main", "confidence", "dist_pedestrian_m", "dist_vehicle_m", "dist_obstacle_m",
+                "dist_crosswalk_m", "dist_stop_line_m", "stop_type", "curve_deg", "vehicle_merging"]]
+          .round(2).to_string(index=False))
+    print("\nMain causes:", df.cause_main.map(B.CAUSE_EN).value_counts().to_dict())
 
 # ================================================================== writing to Mosaico
 if args.source == "mosaico" and not args.no_write:

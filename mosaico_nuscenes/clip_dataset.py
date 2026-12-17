@@ -17,6 +17,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from .brake_lib import CAUSE_EN
+
 try:
     from torch.utils.data import Dataset as _Base
 except ImportError:            # no torch: plain base class
@@ -58,4 +60,4 @@ if __name__ == "__main__":
         print(f"\nfirst clip {x['clip']}: state {x['state'].shape} ({', '.join(x['state_cols'])}), "
               f"{sum(im is not None for im in x['images'])} images, "
               f"{sum(p is not None for p in x['lidar'])} LiDAR clouds, {len(x['labels'])} labels, "
-              f"event cause: {x['event']['event'].get('cause_main', '-')}")
+              f"event cause: {CAUSE_EN.get(x['event']['event'].get('cause_main'), '-')}")

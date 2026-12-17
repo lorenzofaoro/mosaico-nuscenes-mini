@@ -16,6 +16,7 @@ import time
 import pandas as pd
 
 from mosaico_nuscenes import query_catalog as C
+from mosaico_nuscenes.brake_lib import CAUSE_EN
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--only", nargs="*")
@@ -41,7 +42,8 @@ def grouped(lines):
 
 def describe(product, d):
     if product == "brake_events":
-        return (f"{d.cause_main:9s}{' (merging)' if getattr(d, 'vehicle_merging', False) else ''} "
+        cause = CAUSE_EN.get(d.cause_main, d.cause_main) + (" (merging)" if getattr(d, "vehicle_merging", False) else "")
+        return (f"{cause:21s} "
                 f"{d.v_start * 3.6:3.0f}->{d.v_min * 3.6:3.0f} km/h, peak {d.peak_decel:5.2f} m/s2, "
                 f"pedal {'yes' if d.used_pedal else 'no'}")
     if product == "ped_crossing_events":
