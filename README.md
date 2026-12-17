@@ -533,8 +533,8 @@ nuscenes_mini_scene-0103__ped_crossing_events
 
 - **Raw data is never modified.** One sequence per scene, native timestamps, nothing resampled.
 - **Each derived product lives in its own sequence**, named `nuscenes_mini_<scene>__<product>`, with
-  the scene metadata copied in so it can be filtered the same way. SDK 0.9.0 cannot delete a single
-  topic, so this is what keeps every product rebuildable without touching the raw data.
+  the scene metadata copied in so it can be filtered the same way. SDK 0.9.0 has no public method
+  to delete a single topic, so this is what keeps every product rebuildable without touching the raw data.
 - **Filter on the server, synchronize on the client.** Searches run on `mosaicod`, and only the
   matching time windows travel over the network.
 - **Every step can also run from the files** (`--source offline` or `--offline`). Getting the same
@@ -756,13 +756,13 @@ What worked well:
   the sensors, which is what makes the query catalogue possible.
 - **The data comes back unchanged.** Every server result matched the offline result from the files.
 
-What to watch out for:
+What to watch out for (these are mostly design choices or SDK 0.9.0 details, not bugs):
 
 | Issue | Workaround used here |
 |---|---|
-| SDK sync policies only look at the past | `SyncNearest` and `SyncLinear` in `sync_extra.py` |
-| A single topic cannot be deleted | Derived data in separate sequences, rebuilt with `--replace` |
-| Sequence metadata cannot be changed after creation | Re-ingest with `--replace` when the metadata changes |
+| The built-in sync policies (`SyncHold`, `SyncAsOf`, `SyncDrop`) only look at the past. `SyncPolicy` is a public protocol, so new policies can be plugged in | `SyncNearest` and `SyncLinear` in `sync_extra.py` |
+| The server can delete a single topic (`topic_delete` action), but SDK 0.9.0 has no public client method for it (`MosaicoClient.topic_delete` is on the main branch, after 0.9.0) | Derived data in separate sequences, rebuilt with `--replace` |
+| By design, sequence and topic metadata are immutable once written; `sequence_update` only adds new topics ([docs](https://github.com/mosaico-labs/mosaico/blob/main/docs/main/docs/learn/updating_sequences.mdx)) | Re-ingest with `--replace` when the metadata changes |
 | Metadata keys cannot contain `/` | Flat keys such as `is_night`, `city` |
 | Topic names come back with a leading `/` | `lstrip("/")` before matching |
 | `with_name_match` without wildcards is an exact match | Patterns such as `nuscenes_mini_*__brake_events` |

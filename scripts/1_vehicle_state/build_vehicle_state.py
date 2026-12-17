@@ -5,7 +5,8 @@ per vehicle over all its scenes: Boston (n008) and Singapore (n015) are two diff
 
 Where the topic goes: into a derived sequence nuscenes_mini_<scene>__vehicle_state, with the
 same metadata as the original sequence (is_night, city, ...) plus parameters and calibration.
-Reason: SDK 0.9.0 has no command to delete a single topic, so to be able to redo the
+Reason: SDK 0.9.0 has no public client method to delete a single topic (the server
+supports it, the method arrives after 0.9.0), so to be able to redo the
 computation with other parameters we keep derived data in a sequence that can be deleted and recreated
 (--replace) without touching the raw data.
 
