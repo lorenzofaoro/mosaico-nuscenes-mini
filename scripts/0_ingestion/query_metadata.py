@@ -1,6 +1,6 @@
 """Prova delle query lato server sui metadati di sequence (fine del punto 0).
 
-  python 03b_query_metadati.py
+  python scripts/0_ingestion/query_metadata.py
 Atteso con nuScenes mini: notte = scene-1077, scene-1094, scene-1100; pioggia = scene-1094.
 """
 import argparse

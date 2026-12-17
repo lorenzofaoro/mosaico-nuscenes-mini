@@ -78,7 +78,7 @@ class AnnotatedObjects(Serializable, HeaderMixin):
 
 # --------------------------------------------------------------- punto 1
 class VehicleMonitorV2(Serializable, HeaderMixin):
-    """Stato completo del veicolo su griglia uniforme (default 100 Hz), da 06_vehicle_state.py.
+    """Stato completo del veicolo su griglia uniforme (default 100 Hz), da scripts/1_vehicle_state/build_vehicle_state.py.
 
     Unità SI. Velocità principale dalla pose (CAN 50 Hz); ruote, pedali, sterzo e IMU riallineati
     con la politica scelta (metadati del topic). brake_bar/throttle sono calibrati su vehicle_monitor.

@@ -11,9 +11,9 @@
    events/brake nella sequence nuscenes_mini_<scena>__brake_events (cancellabile con --replace).
 4. Salva out/frenate/eventi.csv, cause.png e un'immagine per evento: frame, vista dall'alto, curve.
 
-  python 07_frenate.py --root ~/data/nuscenes
-  python 07_frenate.py --root ~/data/nuscenes --decel -1.5 --replace
-  python 07_frenate.py --root ~/data/nuscenes --source offline --no-write   # stessa logica dai file
+  python scripts/2_braking/find_braking_events.py --root ~/data/nuscenes
+  python scripts/2_braking/find_braking_events.py --root ~/data/nuscenes --decel -1.5 --replace
+  python scripts/2_braking/find_braking_events.py --root ~/data/nuscenes --source offline --no-write   # stessa logica dai file
 """
 import argparse
 import io
@@ -23,10 +23,10 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from nusc_io import LIDAR, NuScenesMini
-from ontology_nuscenes import AnnotatedObjects, BrakeEvent, VehicleMonitorV2  # prima di leggere dal server
-from nusc_map import NuScenesMap, corridor_polygon, yaw_from_quat_wxyz
-import brake_lib as B
+from mosaico_nuscenes.nusc_io import LIDAR, NuScenesMini
+from mosaico_nuscenes.ontology_nuscenes import AnnotatedObjects, BrakeEvent, VehicleMonitorV2  # prima di leggere dal server
+from mosaico_nuscenes.nusc_map import NuScenesMap, corridor_polygon, yaw_from_quat_wxyz
+from mosaico_nuscenes import brake_lib as B
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--root", required=True)
@@ -58,7 +58,7 @@ def scene_map(scene):
 
 
 # ================================================================== sorgenti (sources.py)
-from sources import OfflineSource, ServerSource
+from mosaico_nuscenes.sources import OfflineSource, ServerSource
 
 
 class Offline(OfflineSource):
@@ -145,7 +145,7 @@ if args.source == "mosaico" and not args.no_write:
             client.sequence_delete(seq)
         meta = dict(client.sequence_handler(f"nuscenes_mini_{s}").user_metadata)
         meta.update({"derived": True, "product": "brake_events", "source_sequence": f"nuscenes_mini_{s}",
-                     "script": "07_frenate.py"})
+                     "script": "scripts/2_braking/find_braking_events.py"})
         nz = lambda v: None if v is None else float(v)
         with client.sequence_create(sequence_name=seq, metadata=meta, on_error=SessionLevelErrorPolicy.Delete) as sw:
             tw = sw.topic_create(topic_name="events/brake", metadata={**vars(P), "note": "causa candidata, euristica"},

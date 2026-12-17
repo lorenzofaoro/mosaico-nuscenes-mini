@@ -5,16 +5,16 @@ Non usa Mosaico: serve a verificare che map expansion e annotazioni 3D si "parli
 (stesso frame di coordinate) prima di costruirci sopra i punti 2 e 3.
 Produce out/mappa_scene.csv e out/mappa_<scena>.png (vista dall'alto).
 
-  python 01b_mappa.py --root ~/data/nuscenes
-  python 01b_mappa.py --root ~/data/nuscenes --plot-scene scene-0553
+  python scripts/0_ingestion/check_map.py --root ~/data/nuscenes
+  python scripts/0_ingestion/check_map.py --root ~/data/nuscenes --plot-scene scene-0553
 """
 import argparse
 from pathlib import Path
 
 import pandas as pd
 
-from nusc_io import LIDAR, NuScenesMini
-from nusc_map import NuScenesMap, yaw_from_quat_wxyz
+from mosaico_nuscenes.nusc_io import LIDAR, NuScenesMini
+from mosaico_nuscenes.nusc_map import NuScenesMap, yaw_from_quat_wxyz
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--root", required=True)

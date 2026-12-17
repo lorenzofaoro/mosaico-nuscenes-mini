@@ -6,16 +6,16 @@ contenuto dei topic (ontologia), poi raggruppa in intervalli con clusterize. Il 
 gli intervalli e legge gli eventi trovati per stamparli.
 
 Prima servono 06 (vehicle_state), 07 (frenate) e 08 (strisce).
-  python 05_scenari.py                          # tutte le query sul server
-  python 05_scenari.py --only frenate_notte pedoni_strisce_auto_in_moto
-  python 05_scenari.py --offline --root ~/data/nuscenes   # stessa logica sui CSV offline
+  python scripts/4_queries/run_query_catalog.py                          # tutte le query sul server
+  python scripts/4_queries/run_query_catalog.py --only frenate_notte pedoni_strisce_auto_in_moto
+  python scripts/4_queries/run_query_catalog.py --offline --root ~/data/nuscenes   # stessa logica sui CSV offline
 """
 import argparse
 import time
 
 import pandas as pd
 
-import query_catalog as C
+from mosaico_nuscenes import query_catalog as C
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--only", nargs="*")
@@ -91,8 +91,8 @@ def run_server():
 def run_offline():
     if not args.root:
         raise SystemExit("--offline richiede --root")
-    from nusc_io import NuScenesMini
-    import brake_lib as B
+    from mosaico_nuscenes.nusc_io import NuScenesMini
+    from mosaico_nuscenes import brake_lib as B
     ds = NuScenesMini(args.root)
     meta = pd.DataFrame([ds.scene_metadata(s) for s in ds.scene_names()]).set_index("scene")
     state = None
@@ -107,7 +107,7 @@ def run_offline():
             continue
         if nq.product == "vehicle_state":
             if state is None:
-                from sources import OfflineSource
+                from mosaico_nuscenes.sources import OfflineSource
                 state = OfflineSource(ds).st
             lines = []
             for s in sorted(scenes):

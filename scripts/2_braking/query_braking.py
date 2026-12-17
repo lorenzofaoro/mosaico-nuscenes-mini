@@ -1,13 +1,13 @@
-"""Punto 2, query lato server sugli eventi di frenata (dopo 07_frenate.py).
+"""Punto 2, query lato server sugli eventi di frenata (dopo scripts/2_braking/find_braking_events.py).
 
-  python 07c_query_frenate.py
+  python scripts/2_braking/query_braking.py
 """
 import argparse
 import time
 
 from mosaicolabs import MosaicoClient, Query, QueryOntologyCatalog, QuerySequence
 
-from ontology_nuscenes import BrakeEvent as BE
+from mosaico_nuscenes.ontology_nuscenes import BrakeEvent as BE
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--host", default="localhost")

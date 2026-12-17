@@ -1,7 +1,2 @@
-mosaicolabs==0.9.0
-numpy
-pandas
-pyarrow
-matplotlib
-pillow
-shapely>=2.0
+# Installs the mosaico_nuscenes library and all its dependencies (see pyproject.toml)
+-e .

@@ -53,7 +53,7 @@ The plot below shows **one second** of one scene. Each tick is one measurement. 
 share a timestamp, and some, like the brake pressure in `vehicle_monitor`, give only 2 values per
 second.
 
-![One second of scene-0061: each tick is a measurement](esempi_output/timeline_scene-0061.png)
+![One second of scene-0061: each tick is a measurement](examples/timeline_scene-0061.png)
 
 ### The useful answers sit between the streams
 
@@ -153,7 +153,7 @@ system *would have known* at each instant, but the processing itself happens off
 ### 0. Ingestion and scene metadata
 
 Each scene becomes one Mosaico **sequence**. Each sensor becomes one **topic** inside it, with its
-original timestamps (16-21 topics per scene, 165 in total). `03_verifica.py` reads every topic back
+original timestamps (16-21 topics per scene, 165 in total). `scripts/0_ingestion/verify_ingest.py` reads every topic back
 and checks message counts and rates against the files: all 165 pass.
 
 Mosaico has built-in types for images, point clouds and poses, but not for nuScenes-specific data.
@@ -210,7 +210,7 @@ flowchart LR
 On the hardest braking of the dataset the gain is easy to see: the 2 Hz signal starts late and
 moves in steps, while the 100 Hz state follows the pedal.
 
-![Brake and speed in scene-0103: original 2 Hz signal vs 100 Hz vehicle_state](esempi_output/frenata_scene-0103.png)
+![Brake and speed in scene-0103: original 2 Hz signal vs 100 Hz vehicle_state](examples/frenata_scene-0103.png)
 
 How each 100 Hz value is filled in from slower sensors depends on the synchronization policy.
 `vehicle_state` uses linear interpolation by default (`--policy` changes it). The choice and its
@@ -249,9 +249,9 @@ Each event is written back to Mosaico as a typed `BrakeEvent` message in `events
 speed profile, peak deceleration, pedal use, the main cause, a confidence score and the distance to
 every candidate. From then on it can be queried like any sensor.
 
-![Hardest braking (scene-0103) seen from above: future path, nearby objects and the vehicle merging in](esempi_output/frenata_0103_vista_alto.png)
+![Hardest braking (scene-0103) seen from above: future path, nearby objects and the vehicle merging in](examples/frenata_0103_vista_alto.png)
 
-![The same braking: front camera at the start of braking and 2.5 s later, top view, and vehicle_state at 100 Hz (labels in Italian)](esempi_output/frenata_scene-0103_camera.png)
+![The same braking: front camera at the start of braking and 2.5 s later, top view, and vehicle_state at 100 Hz (labels in Italian)](examples/frenata_scene-0103_camera.png)
 
 *Front camera at the start of the braking and 2.5 s later, top view with the future path, and the
 100 Hz vehicle state. The car on the left merges into the lane while the ego car brakes from 32 to
@@ -278,7 +278,7 @@ polygon of the HD map, ahead of the car along its future path. For each case the
 is measured from `vehicle_state`: when braking started, how much speed was lost, whether the car
 stopped, and how far from the crosswalk.
 
-![scene-0553: crosswalks (blue), stop lines, traffic lights and pedestrians on the crosswalk (red)](esempi_output/mappa_scene-0553.png)
+![scene-0553: crosswalks (blue), stop lines, traffic lights and pedestrians on the crosswalk (red)](examples/mappa_scene-0553.png)
 
 ```mermaid
 flowchart LR
@@ -295,7 +295,7 @@ flowchart LR
 - **Control group:** 9 crosswalks passed with nobody on them. Median minimum speed **29 km/h**,
   against **6 km/h** with a pedestrian.
 
-![Speed around the moment a pedestrian enters the crosswalk](esempi_output/reazione_strisce_offline.png)
+![Speed around the moment a pedestrian enters the crosswalk](examples/reazione_strisce_offline.png)
 
 ### 4. Server-side scenario queries
 
@@ -357,7 +357,7 @@ on the 10 Hz grid on the right.
 
 | Native rates | On the 10 Hz grid |
 |---|---|
-| ![Native samples, scene-1100](esempi_output/timeline_scene-1100_nativa.png) | ![Same sensors on a 10 Hz grid, scene-1100](esempi_output/timeline_scene-1100_10hz.png) |
+| ![Native samples, scene-1100](examples/timeline_scene-1100_nativa.png) | ![Same sensors on a 10 Hz grid, scene-1100](examples/timeline_scene-1100_10hz.png) |
 
 Output layout:
 
@@ -373,7 +373,7 @@ out/clips/frenate_tutte/
     └── manifest.json          query, grid, sync policies, scene metadata, license
 ```
 
-The 7 braking clips take 52 MB without LiDAR and 226 MB with it. `clip_dataset.py` reads them as a
+The 7 braking clips take 52 MB without LiDAR and 226 MB with it. `mosaico_nuscenes/clip_dataset.py` reads them as a
 dataset (a PyTorch `Dataset` if PyTorch is installed, a plain Python class otherwise).
 
 ---
@@ -414,11 +414,11 @@ fill that hole. Each one is a class with a single `apply(grid, timestamps, value
 
 ### Experiment 1: how much does each policy cost?
 
-`06b_confronto_politiche.py` takes fast signals as the truth (speed from the 50 Hz pose, brake pedal
+`scripts/1_vehicle_state/compare_sync_policies.py` takes fast signals as the truth (speed from the 50 Hz pose, brake pedal
 from the ~1 kHz sensor), downsamples them to 2, 5, 10 and 20 Hz as if the sensor were slow, rebuilds
 them with each policy on the original instants and measures the error on all 10 scenes.
 
-![Error of each synchronization policy vs sensor rate](esempi_output/politiche_confronto.png)
+![Error of each synchronization policy vs sensor rate](examples/politiche_confronto.png)
 
 Speed RMSE while braking (m/s), and how late the start of a braking is detected:
 
@@ -440,7 +440,7 @@ Speed RMSE while braking (m/s), and how late the start of a braking is detected:
 
 ### Experiment 2: filled grid or honest gaps?
 
-`04_allinea.py` puts all the sensors of scene-0103 on a 10 Hz grid and counts, for each policy, how
+`scripts/0_ingestion/alignment_experiments.py` puts all the sensors of scene-0103 on a 10 Hz grid and counts, for each policy, how
 many grid instants stay empty and how old the value used is:
 
 | 10 Hz grid, scene-0103 | Hold | AsOf (150 ms) | Drop (100 ms) |
@@ -467,7 +467,7 @@ in 90%.
 | Clip camera (point 5) | nearest frame, offset stored in ms | an image cannot be interpolated |
 | Clip vehicle state (point 5) | `SyncLinear`, max gap 200 ms, sample age stored | accurate, and gaps stay visible |
 | Clip labels (point 5) | per-object linear interpolation in the ego frame | 2 Hz boxes on a 10 Hz grid |
-| Event timeline plot (`01c_timeline_evento.py`) | `SyncHold`, colour = age of the value | shows how stale a held value gets |
+| Event timeline plot (`event_timeline.py`) | `SyncHold`, colour = age of the value | shows how stale a held value gets |
 
 The lesson: **there is no default policy**. Each stream needs one that matches its type and the use
 of the result, and the choice should be written next to the data. That is why every clip's
@@ -550,7 +550,7 @@ nuscenes_mini_scene-0103__ped_crossing_events
 | Python | 3.12 |
 | Docker | 29, with the compose plugin |
 | Mosaico | `mosaicod` 0.9.0 and `mosaicolabs` 0.9.0 |
-| Python packages | see [`requirements.txt`](requirements.txt): `mosaicolabs`, `numpy`, `pandas`, `pyarrow`, `matplotlib`, `pillow`, `shapely` |
+| Python packages | declared in [`pyproject.toml`](pyproject.toml): `mosaicolabs`, `numpy`, `pandas`, `pyarrow`, `matplotlib`, `pillow`, `shapely` |
 | Disk | ~6 GB for the data, plus 1-2 GB for the Mosaico archive |
 | Optional | PyTorch, only to use `ClipDataset` as a `torch.utils.data.Dataset` |
 
@@ -567,7 +567,7 @@ CAN bus and map directly.
 git clone https://github.com/lorenzofaoro/mosaico-nuscenes-mini.git
 cd mosaico-nuscenes-mini
 python3 -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
+pip install -e .           # installs the mosaico_nuscenes library and its dependencies
 ```
 
 ### 2. Start the Mosaico server
@@ -590,7 +590,7 @@ The scripts connect to `localhost:6726` by default; use `--host` and `--port` to
 ### 3. Download the data
 
 ```bash
-./00_download.sh            # nuScenes mini + CAN bus expansion + map expansion -> ~/data/nuscenes
+./scripts/0_ingestion/download_data.sh   # nuScenes mini + CAN bus expansion + map expansion -> ~/data/nuscenes
 ```
 
 The data is not included in this repository. Register on [nuscenes.org](https://www.nuscenes.org)
@@ -612,40 +612,40 @@ flowchart LR
 
 ```bash
 # Point 0: explore, ingest, verify
-python 01_esplora.py  --root ~/data/nuscenes             # rates, jitter, gaps, timeline plot
-python 01b_mappa.py   --root ~/data/nuscenes             # map and annotations check, top view
-python 02_ingest.py   --root ~/data/nuscenes --replace   # one sequence per scene
-python 03_verifica.py --root ~/data/nuscenes             # read back and compare with the files
-python 03b_query_metadati.py                             # night, rain, city, hour
+python scripts/0_ingestion/explore_rates.py  --root ~/data/nuscenes            # rates, jitter, gaps, timeline plot
+python scripts/0_ingestion/check_map.py      --root ~/data/nuscenes            # map and annotations check, top view
+python scripts/0_ingestion/ingest.py         --root ~/data/nuscenes --replace  # one sequence per scene
+python scripts/0_ingestion/verify_ingest.py  --root ~/data/nuscenes            # read back, compare with the files
+python scripts/0_ingestion/query_metadata.py                                   # night, rain, city, hour
 
 # Point 1: vehicle state
-python 06_vehicle_state.py        --root ~/data/nuscenes
-python 06b_confronto_politiche.py --root ~/data/nuscenes # hold / as-of / nearest / linear
-python 06c_query_stato.py
+python scripts/1_vehicle_state/build_vehicle_state.py   --root ~/data/nuscenes
+python scripts/1_vehicle_state/compare_sync_policies.py --root ~/data/nuscenes # hold / as-of / nearest / linear
+python scripts/1_vehicle_state/query_vehicle_state.py
 
 # Point 2: braking events
-python 07_frenate.py --root ~/data/nuscenes
-python 07c_query_frenate.py
+python scripts/2_braking/find_braking_events.py --root ~/data/nuscenes
+python scripts/2_braking/query_braking.py
 
 # Point 3: pedestrians on crosswalks
-python 08_strisce.py --root ~/data/nuscenes
+python scripts/3_crosswalks/find_ped_crossings.py --root ~/data/nuscenes
 
 # Point 4: query catalogue (all queries, or --only <name> ...)
-python 05_scenari.py
+python scripts/4_queries/run_query_catalog.py
 
 # Point 5: clip export and reading
-python 09_export_clip.py --query frenate_tutte --root ~/data/nuscenes --no-lidar
-python clip_dataset.py out/clips/frenate_tutte
+python scripts/5_clips/export_clips.py --query frenate_tutte --root ~/data/nuscenes --no-lidar
+python -m mosaico_nuscenes.clip_dataset out/clips/frenate_tutte
 ```
 
-Every script has `--help`. The ones marked "yes / no" in
+Run everything from the repository root: outputs go to `out/`. Every script has `--help`. The ones marked "yes / no" in
 [Repository structure](#repository-structure) also run without a server: add `--source offline`
 (or `--offline`) and `--root ~/data/nuscenes`.
 
 ### 5. Use the clips in your own code
 
 ```python
-from clip_dataset import ClipDataset
+from mosaico_nuscenes.clip_dataset import ClipDataset
 
 ds = ClipDataset("out/clips/frenate_tutte", load_lidar=False)
 clip = ds[0]
@@ -664,17 +664,26 @@ clip["event"]          # the event that generated the clip (cause, speeds, ...)
 
 ```
 mosaico-nuscenes-mini/
-├── README.md  LICENSE  requirements.txt  compose.yaml
-├── 00_download.sh                 data download
-├── nusc_*.py  *_lib.py  …         library modules, no server needed
-├── 01_ … 09_ ….py                 pipeline scripts, points 0-5
-├── esempi_output/                 sample plots and CSV files used in this README
-└── docs/                          implementation plan and report (Italian)
+├── README.md  LICENSE  compose.yaml  pyproject.toml  requirements.txt
+├── mosaico_nuscenes/          the library: readers, ontology, sync policies, event logic (no server needed)
+├── scripts/
+│   ├── 0_ingestion/           download, exploration, ingestion into Mosaico, checks
+│   ├── 1_vehicle_state/       100 Hz vehicle state and synchronization experiments
+│   ├── 2_braking/             braking events with a candidate cause
+│   ├── 3_crosswalks/          pedestrians on crosswalks and driver reaction
+│   ├── 4_queries/             catalogue of server-side scenario queries
+│   └── 5_clips/               export of ML-ready clips
+├── examples/                  plots and CSV files shown in this README
+└── docs/                      implementation plan and report (in Italian)
 ```
+
+The folders under `scripts/` follow the points of [Key results](#key-results). Scripts import the
+library as `mosaico_nuscenes`, so install it once with `pip install -e .` and run them from the
+repository root.
 
 | File | What it does | Needs the server |
 |---|---|---|
-| **Library** | | |
+| **Library** (`mosaico_nuscenes/`) | | |
 | `nusc_io.py` | Reads the JSON tables, LiDAR, radar and CAN bus without the nuScenes devkit | no |
 | `nusc_map.py` | Vector map (map expansion v1.3) with shapely: crosswalks, stop lines, sidewalks, "what is on the path ahead" | no |
 | `nusc_messages.py` | Converts each sensor into Mosaico `Message`s, one topic per sensor | no |
@@ -685,32 +694,33 @@ mosaico-nuscenes-mini/
 | `brake_lib.py` | Braking intervals, future path, interpolated objects, cause rules | no |
 | `query_catalog.py` | The 14 named scenario queries | no |
 | `clip_dataset.py` | `ClipDataset` to read the exported clips | no |
-| **Point 0: ingestion** | | |
-| `00_download.sh` | Downloads nuScenes mini, CAN bus and map expansion | no |
-| `01_esplora.py` | Rates, jitter and gaps of every stream; timeline plot | no |
-| `01b_mappa.py` | Map and 3D annotations per scene, top view | no |
-| `02_ingest.py` | One sequence per scene, with metadata | yes |
-| `03_verifica.py` | Reads every topic back and compares counts and rates with the files | yes |
-| `03b_query_metadati.py` | Metadata queries: night, rain, city, hour | yes |
-| `03c_prove_visive.py` | Camera frame and vehicle data for each metadata query | yes |
-| `04_allinea.py` | First alignment experiments (A, B, C) | yes / no |
-| **Point 1: vehicle state** | | |
-| `06_vehicle_state.py` | Writes the `vehicle_state` topic at 100 Hz | yes / no |
-| `06b_confronto_politiche.py` | Compares Hold / AsOf / Nearest / Linear at 2-20 Hz | yes / no |
-| `06c_query_stato.py` | Queries on the vehicle state: brake, deceleration, slip | yes |
-| `01c_timeline_evento.py` | Event timeline: native samples vs 10 Hz grid | no |
-| **Point 2: braking** | | |
-| `07_frenate.py` | Braking events, candidate cause, `events/brake` topic, plots | yes / no |
-| `07c_query_frenate.py` | Queries on braking events | yes |
-| **Point 3: crosswalks** | | |
-| `08_strisce.py` | Pedestrians on crosswalks and driver reaction, `events/ped_crossing` topic | yes / no |
-| **Point 4: queries** | | |
-| `05_scenari.py` | Runs the query catalogue and prints scenes and intervals | yes / no |
-| **Point 5: clips** | | |
-| `09_export_clip.py` | 5 s clips for any catalogue query | yes / no |
+| **Point 0: ingestion** (`scripts/0_ingestion/`) | | |
+| `download_data.sh` | Downloads nuScenes mini, CAN bus and map expansion | no |
+| `explore_rates.py` | Rates, jitter and gaps of every stream; timeline plot | no |
+| `check_map.py` | Map and 3D annotations per scene, top view | no |
+| `ingest.py` | One sequence per scene, with metadata | yes |
+| `verify_ingest.py` | Reads every topic back and compares counts and rates with the files | yes |
+| `query_metadata.py` | Metadata queries: night, rain, city, hour | yes |
+| `visual_checks.py` | Camera frame and vehicle data for each metadata query | yes |
+| `alignment_experiments.py` | First alignment experiments (A, B, C) | yes / no |
+| **Point 1: vehicle state** (`scripts/1_vehicle_state/`) | | |
+| `build_vehicle_state.py` | Writes the `vehicle_state` topic at 100 Hz | yes / no |
+| `compare_sync_policies.py` | Compares Hold / AsOf / Nearest / Linear at 2-20 Hz | yes / no |
+| `query_vehicle_state.py` | Queries on the vehicle state: brake, deceleration, slip | yes |
+| `event_timeline.py` | Event timeline: native samples vs 10 Hz grid | no |
+| **Point 2: braking** (`scripts/2_braking/`) | | |
+| `find_braking_events.py` | Braking events, candidate cause, `events/brake` topic, plots | yes / no |
+| `query_braking.py` | Queries on braking events | yes |
+| **Point 3: crosswalks** (`scripts/3_crosswalks/`) | | |
+| `find_ped_crossings.py` | Pedestrians on crosswalks and driver reaction, `events/ped_crossing` topic | yes / no |
+| **Point 4: queries** (`scripts/4_queries/`) | | |
+| `run_query_catalog.py` | Runs the query catalogue and prints scenes and intervals | yes / no |
+| **Point 5: clips** (`scripts/5_clips/`) | | |
+| `export_clips.py` | 5 s clips for any catalogue query | yes / no |
 
-Script names are in Italian, as the project was developed in Italian: *frenate* = braking events,
-*strisce* = crosswalks, *scenari* = scenarios, *esempi* = examples.
+Some query names, event causes and console messages are in Italian, as the project was developed
+in Italian: *frenate* = braking events, *pedone* = pedestrian, *strisce* = crosswalks,
+*notte* = night, *pioggia* = rain.
 
 ---
 
@@ -771,7 +781,7 @@ What to watch out for:
 
 **Data:** [nuScenes](https://www.nuscenes.org) by Motional, released under
 [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/), for non-commercial use only.
-The images in `esempi_output/` are derived from nuScenes and are under the same license. No raw
+The images in `examples/` are derived from nuScenes and are under the same license. No raw
 nuScenes data is included in this repository.
 
 **Mosaico:** [mosaico-labs/mosaico](https://github.com/mosaico-labs/mosaico) (server `mosaicod` and

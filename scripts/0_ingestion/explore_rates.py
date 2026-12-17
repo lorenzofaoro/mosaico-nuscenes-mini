@@ -1,7 +1,7 @@
 """Esplora nuScenes mini dai file, senza Mosaico: frequenze reali, jitter, buchi.
 
 Produce out/frequenze.csv e out/timeline_<scena>.png (un secondo di eventi per sensore).
-  python 01_esplora.py --root ~/data/nuscenes
+  python scripts/0_ingestion/explore_rates.py --root ~/data/nuscenes
 """
 import argparse
 from pathlib import Path
@@ -9,7 +9,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from nusc_io import CAN_MESSAGES, NuScenesMini
+from mosaico_nuscenes.nusc_io import CAN_MESSAGES, NuScenesMini
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--root", required=True)

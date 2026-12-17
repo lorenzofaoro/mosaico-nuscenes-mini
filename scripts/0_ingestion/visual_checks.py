@@ -2,11 +2,11 @@
 il server restituisce le sequence; da ognuna prendiamo DAL SERVER un frame CAM_FRONT e i dati del
 veicolo nello stesso istante (campione più vicino di ogni CAN), e li mettiamo in un'immagine.
 
-Non serve il punto 1: legge i topic grezzi caricati da 02_ingest.py.
+Non serve il punto 1: legge i topic grezzi caricati da scripts/0_ingestion/ingest.py.
 Produce out/prove/<query>.png e stampa una tabella con lo scarto temporale di ogni campione dal frame.
 
-  python 03c_prove_visive.py                 # frame a metà scena
-  python 03c_prove_visive.py --at 5.0        # frame a 5 s dall'inizio di ogni scena
+  python scripts/0_ingestion/visual_checks.py                 # frame a metà scena
+  python scripts/0_ingestion/visual_checks.py --at 5.0        # frame a 5 s dall'inizio di ogni scena
 """
 import argparse
 import io
@@ -19,7 +19,7 @@ import matplotlib.pyplot as plt
 from PIL import Image
 from mosaicolabs import IMU, CompressedImage, MosaicoClient, MotionState, Query, QuerySequence
 
-from ontology_nuscenes import PedalSensors, SteerAngle, VehicleMonitor
+from mosaico_nuscenes.ontology_nuscenes import PedalSensors, SteerAngle, VehicleMonitor
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--at", type=float, help="secondi dall'inizio scena (default: metà scena)")

@@ -8,8 +8,8 @@ import argparse
 import numpy as np
 from mosaicolabs import MosaicoClient
 
-from nusc_io import NuScenesMini
-from nusc_messages import build_topics
+from mosaico_nuscenes.nusc_io import NuScenesMini
+from mosaico_nuscenes.nusc_messages import build_topics
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--root", required=True)

@@ -19,10 +19,10 @@ Struttura di uscita (una cartella per clip):
     manifest.json      query, parametri, politiche di sync, metadati scena, licenza
   out/clips/<query>/index.parquet   una riga per clip
 
-  python 09_export_clip.py --query frenate_tutte
-  python 09_export_clip.py --query pedoni_strisce_auto_in_moto --hz 20
-  python 09_export_clip.py --query frenate_tutte --source offline --root ~/data/nuscenes
-Poi:  python clip_dataset.py out/clips/frenate_tutte
+  python scripts/5_clips/export_clips.py --query frenate_tutte
+  python scripts/5_clips/export_clips.py --query pedoni_strisce_auto_in_moto --hz 20
+  python scripts/5_clips/export_clips.py --query frenate_tutte --source offline --root ~/data/nuscenes
+Poi:  python -m mosaico_nuscenes.clip_dataset out/clips/frenate_tutte
 """
 import argparse
 import json
@@ -34,12 +34,12 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-import query_catalog as C
-from nusc_io import NuScenesMini
-from nusc_map import to_ego
-from sync_extra import SyncLinear
-import brake_lib as B
-from sources import STATE_FIELDS, OfflineSource, ServerSource
+from mosaico_nuscenes import query_catalog as C
+from mosaico_nuscenes.nusc_io import NuScenesMini
+from mosaico_nuscenes.nusc_map import to_ego
+from mosaico_nuscenes.sync_extra import SyncLinear
+from mosaico_nuscenes import brake_lib as B
+from mosaico_nuscenes.sources import STATE_FIELDS, OfflineSource, ServerSource
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--query", default="frenate_tutte", choices=[k for k, v in C.Q.items() if v.product in

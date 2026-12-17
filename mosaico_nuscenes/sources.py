@@ -15,10 +15,10 @@ from __future__ import annotations
 import numpy as np
 
 # i tipi custom vanno registrati prima di leggere dal server (vedi bug del punto 1)
-from ontology_nuscenes import AnnotatedObjects, VehicleMonitorV2  # noqa: F401
-from nusc_io import LIDAR, NuScenesMini
-from nusc_map import yaw_from_quat_wxyz
-import brake_lib as B
+from .ontology_nuscenes import AnnotatedObjects, VehicleMonitorV2  # noqa: F401
+from .nusc_io import LIDAR, NuScenesMini
+from .nusc_map import yaw_from_quat_wxyz
+from . import brake_lib as B
 
 MS = 1_000_000
 STATE_FIELDS = ["speed_mps", "accel_x", "accel_y", "yaw_rate", "steer_rad", "brake_bar", "throttle",
@@ -27,7 +27,7 @@ STATE_FIELDS = ["speed_mps", "accel_x", "accel_y", "yaw_rate", "steer_rad", "bra
 
 class OfflineSource:
     def __init__(self, ds: NuScenesMini):
-        import vehicle_state_lib as L
+        from . import vehicle_state_lib as L
         self.ds = ds
         scenes = ds.scene_names()
         sig = {s: L.load_offline(ds, s) for s in scenes}

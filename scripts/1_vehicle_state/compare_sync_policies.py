@@ -8,8 +8,8 @@ Metodo (su tutte le scene):
      l'inizio di una frenata (pedale oltre riposo + 0,05 per almeno 200 ms).
 Produce out/politiche/confronto.csv, confronto.png e frenata_<scena>.png.
 
-  python 06b_confronto_politiche.py --root ~/data/nuscenes                 # sorgenti da Mosaico
-  python 06b_confronto_politiche.py --root ~/data/nuscenes --source offline
+  python scripts/1_vehicle_state/compare_sync_policies.py --root ~/data/nuscenes                 # sorgenti da Mosaico
+  python scripts/1_vehicle_state/compare_sync_policies.py --root ~/data/nuscenes --source offline
 """
 import argparse
 from pathlib import Path
@@ -17,8 +17,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from nusc_io import NuScenesMini
-import vehicle_state_lib as L
+from mosaico_nuscenes.nusc_io import NuScenesMini
+from mosaico_nuscenes import vehicle_state_lib as L
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--root", required=True)

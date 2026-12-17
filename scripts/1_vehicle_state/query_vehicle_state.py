@@ -1,15 +1,15 @@
 """Punto 1, query lato server su vehicle_state: il filtro e il raggruppamento in intervalli
 (clusterize) li fa mosaicod, il client riceve solo gli intervalli.
 
-  python 06c_query_stato.py
-  python 06c_query_stato.py --gap-ms 500
+  python scripts/1_vehicle_state/query_vehicle_state.py
+  python scripts/1_vehicle_state/query_vehicle_state.py --gap-ms 500
 """
 import argparse
 import time
 
 from mosaicolabs import MosaicoClient, Query, QueryOntologyCatalog, QuerySequence
 
-from ontology_nuscenes import VehicleMonitorV2 as VS
+from mosaico_nuscenes.ontology_nuscenes import VehicleMonitorV2 as VS
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--gap-ms", type=int, default=300, help="due intervalli più vicini di così si fondono")

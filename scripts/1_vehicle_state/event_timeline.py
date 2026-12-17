@@ -6,10 +6,10 @@ della tacca è l'età del dato usato (quanto è vecchio il campione che Hold "tr
 In fondo a entrambi: "pedale schiacciato" = freno calibrato > --bar (dal sensore pedale ~1 kHz)
 e, per confronto, lo stesso dal vecchio vehicle_monitor a 2 Hz.
 
-I tempi sono in secondi dall'inizio di vehicle_state (lo stesso zero di 06c_query_stato.py).
+I tempi sono in secondi dall'inizio di vehicle_state (lo stesso zero di scripts/1_vehicle_state/query_vehicle_state.py).
 Usa i timestamp dei file: 03_verifica ha mostrato che sono identici a quelli nel server.
 
-  python 01c_timeline_evento.py --root ~/data/nuscenes --scene scene-1100 --start 3 --dur 5
+  python scripts/1_vehicle_state/event_timeline.py --root ~/data/nuscenes --scene scene-1100 --start 3 --dur 5
 """
 import argparse
 from pathlib import Path
@@ -20,8 +20,8 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from mosaicolabs.ml import SyncHold
 
-from nusc_io import NuScenesMini, RADARS
-import vehicle_state_lib as L
+from mosaico_nuscenes.nusc_io import NuScenesMini, RADARS
+from mosaico_nuscenes import vehicle_state_lib as L
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--root", required=True)

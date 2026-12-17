@@ -4,11 +4,11 @@ Una sequence per scena (nuscenes_mini_scene-0061, ...). Ogni sensore è un topic
 con la sua frequenza: niente ricampionamento in ingestion, l'allineamento si fa dopo (04).
 
 Esempi:
-  python 02_ingest.py --root ~/data/nuscenes --scenes scene-0061          # una scena, tutto
-  python 02_ingest.py --root ~/data/nuscenes --light                       # tutte, senza LiDAR e radar
-  python 02_ingest.py --root ~/data/nuscenes --scenes scene-0061 --replace # ricarica
-  python 02_ingest.py --root ~/data/nuscenes --replace                     # punto 0: tutto, tutte le scene
-  python 02_ingest.py --root ~/data/nuscenes --replace --cameras CAM_FRONT # come sopra, una sola camera
+  python scripts/0_ingestion/ingest.py --root ~/data/nuscenes --scenes scene-0061          # una scena, tutto
+  python scripts/0_ingestion/ingest.py --root ~/data/nuscenes --light                       # tutte, senza LiDAR e radar
+  python scripts/0_ingestion/ingest.py --root ~/data/nuscenes --scenes scene-0061 --replace # ricarica
+  python scripts/0_ingestion/ingest.py --root ~/data/nuscenes --replace                     # punto 0: tutto, tutte le scene
+  python scripts/0_ingestion/ingest.py --root ~/data/nuscenes --replace --cameras CAM_FRONT # come sopra, una sola camera
 
 Metadati della sequence: descrizione, location, ora locale e tag booleani (is_night, is_rain, ...)
 usati dalle query del punto 4. Non si possono modificare dopo: per cambiarli serve --replace.
@@ -18,8 +18,8 @@ import time
 
 from mosaicolabs import MosaicoClient, SessionLevelErrorPolicy, TopicLevelErrorPolicy
 
-from nusc_io import CAMERAS, RADARS, NuScenesMini
-from nusc_messages import build_topics
+from mosaico_nuscenes.nusc_io import CAMERAS, RADARS, NuScenesMini
+from mosaico_nuscenes.nusc_messages import build_topics
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--root", required=True, help="cartella con v1.0-mini/, samples/, sweeps/, can_bus/")

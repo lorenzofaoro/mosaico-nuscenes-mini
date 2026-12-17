@@ -1,4 +1,4 @@
-"""Punto 5: lettore delle clip esportate da 09_export_clip.py, pronto per un training.
+"""Punto 5: lettore delle clip esportate da scripts/5_clips/export_clips.py, pronto per un training.
 
 Funziona senza PyTorch; se torch è installato, ClipDataset è anche un torch.utils.data.Dataset.
 Ogni elemento è una clip (5 s): un dizionario con
@@ -8,7 +8,7 @@ Ogni elemento è una clip (5 s): un dizionario con
   labels   DataFrame degli oggetti (frame ego) per istante
   event    l'evento che ha generato la clip
 
-  python clip_dataset.py out/clips/frenate_tutte
+  python -m mosaico_nuscenes.clip_dataset out/clips/frenate_tutte
 """
 import json
 import sys

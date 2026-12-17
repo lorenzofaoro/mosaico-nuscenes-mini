@@ -13,8 +13,8 @@ Confronto: passaggi sulle stesse strisce SENZA pedoni (velocità minima nel pass
 Scrive events/ped_crossing in nuscenes_mini_<scena>__ped_crossing_events, out/strisce/eventi_*.csv,
 out/strisce/reazione.png.
 
-  python 08_strisce.py --root ~/data/nuscenes
-  python 08_strisce.py --root ~/data/nuscenes --source offline --no-write
+  python scripts/3_crosswalks/find_ped_crossings.py --root ~/data/nuscenes
+  python scripts/3_crosswalks/find_ped_crossings.py --root ~/data/nuscenes --source offline --no-write
 """
 import argparse
 import math
@@ -24,11 +24,11 @@ import numpy as np
 import pandas as pd
 from shapely.geometry import Point
 
-from nusc_io import NuScenesMini
-from ontology_nuscenes import PedCrossingEvent
-from nusc_map import NuScenesMap, _coords
-import brake_lib as B
-from sources import OfflineSource, ServerSource, write_derived
+from mosaico_nuscenes.nusc_io import NuScenesMini
+from mosaico_nuscenes.ontology_nuscenes import PedCrossingEvent
+from mosaico_nuscenes.nusc_map import NuScenesMap, _coords
+from mosaico_nuscenes import brake_lib as B
+from mosaico_nuscenes.sources import OfflineSource, ServerSource, write_derived
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--root", required=True)
@@ -164,7 +164,7 @@ if args.source == "mosaico" and not args.no_write and len(ev):
             for r in g.itertuples())
         write_derived(src.client, scene, "ped_crossing_events", "events/ped_crossing", PedCrossingEvent, msgs,
                       {k: v for k, v in vars(args).items() if k not in ("root", "host", "port", "out")},
-                      args.replace, "08_strisce.py")
+                      args.replace, "scripts/3_crosswalks/find_ped_crossings.py")
 
 # ---------------------------------------------------------------- grafico
 if len(ev):

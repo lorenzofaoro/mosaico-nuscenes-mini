@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mosaico-nuscenes"
+version = "0.1.0"
+description = "Testing Mosaico on nuScenes mini: multi-rate sensor alignment, event mining and ML-ready clip export"
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.11"
+dependencies = [
+    "mosaicolabs==0.9.0",
+    "numpy",
+    "pandas",
+    "pyarrow",
+    "matplotlib",
+    "pillow",
+    "shapely>=2.0",
+]
+
+[project.optional-dependencies]
+torch = ["torch"]
+
+[tool.setuptools]
+packages = ["mosaico_nuscenes"]

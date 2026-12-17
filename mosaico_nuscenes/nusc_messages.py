@@ -2,7 +2,7 @@
 
 Ogni funzione restituisce un TopicSpec con il nome del topic, il tipo di ontologia,
 i metadati e un generatore di Message già ordinati nel tempo.
-Lo stesso codice serve a 02_ingest.py (push sul server) e a 04_allinea.py --offline
+Lo stesso codice serve a scripts/0_ingestion/ingest.py (push sul server) e a scripts/0_ingestion/alignment_experiments.py --offline
 (costruzione locale del DataFrame, per confrontare col risultato letto da Mosaico).
 
 Timestamp: nuScenes dà un solo istante per misura (microsecondi, orologio del veicolo).
@@ -21,8 +21,8 @@ from mosaicolabs import futures
 
 Lidar, Radar = futures.Lidar, futures.Radar
 
-from nusc_io import CAMERAS, LIDAR, RADARS, NuScenesMini
-from ontology_nuscenes import (AnnotatedObjects, PedalSensors, PedestriansNearby, SteerAngle,
+from .nusc_io import CAMERAS, LIDAR, RADARS, NuScenesMini
+from .ontology_nuscenes import (AnnotatedObjects, PedalSensors, PedestriansNearby, SteerAngle,
                                VehicleMonitor, WheelSpeeds)
 
 

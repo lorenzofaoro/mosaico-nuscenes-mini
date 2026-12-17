@@ -1,10 +1,10 @@
 """Punto 1: costruzione di vehicle_state (VehicleMonitorV2) dai CAN a frequenze diverse.
 
-Usato da 06_vehicle_state.py (scrive il topic in Mosaico) e 06b_confronto_politiche.py
+Usato da scripts/1_vehicle_state/build_vehicle_state.py (scrive il topic in Mosaico) e scripts/1_vehicle_state/compare_sync_policies.py
 (esperimento Hold vs Linear). Le sorgenti si leggono da Mosaico (--source mosaico) o dai
 file (--source offline): i due percorsi devono dare gli stessi numeri.
 
-Sorgenti (topic creati da 02_ingest.py):
+Sorgenti (topic creati da scripts/0_ingestion/ingest.py):
   can/pose             50 Hz  velocità e accelerazione longitudinale (riferimento principale)
   can/imu             100 Hz  imbardata, accelerazione laterale
   can/steer           100 Hz  angolo di sterzo
@@ -24,8 +24,8 @@ from mosaicolabs.ml import SyncAsOf, SyncHold
 # I tipi custom vanno registrati PRIMA di leggere dal server: se l'SDK incontra un tag sconosciuto
 # (es. VehicleMonitor) crea al volo una classe con quel nome, e un import successivo di
 # ontology_nuscenes fallisce con "Duplicate ontology registry key".
-import ontology_nuscenes  # noqa: F401
-from sync_extra import SyncLinear, SyncNearest
+from . import ontology_nuscenes  # noqa: F401
+from .sync_extra import SyncLinear, SyncNearest
 
 # nome segnale -> (topic, {campo nel DataFrame di Mosaico: chiave nel JSON CAN}, frequenza nominale)
 SOURCES = {
@@ -70,7 +70,7 @@ def load_mosaico(client, seq_name: str) -> dict[str, Signal]:
     from mosaicolabs.ml import DataFrameExtractor
     sh = client.sequence_handler(seq_name)
     if sh is None:
-        raise SystemExit(f"{seq_name} non trovata: hai eseguito 02_ingest.py?")
+        raise SystemExit(f"{seq_name} non trovata: hai eseguito scripts/0_ingestion/ingest.py?")
     out = {}
     for name, (topic, fields, _) in SOURCES.items():
         server_topic = next(t for t in sh.topics if t.lstrip("/") == topic)

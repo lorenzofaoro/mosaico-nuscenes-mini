@@ -9,9 +9,9 @@ Motivo: l'SDK 0.9.0 non ha un comando per cancellare un singolo topic, quindi pe
 calcolo con altri parametri teniamo i derivati in una sequence che si può cancellare e ricreare
 (--replace) senza toccare i dati grezzi.
 
-  python 06_vehicle_state.py --root ~/data/nuscenes                          # 100 Hz, linear, scrive
-  python 06_vehicle_state.py --root ~/data/nuscenes --hz 50 --policy hold --replace
-  python 06_vehicle_state.py --root ~/data/nuscenes --source offline --no-write   # solo parquet
+  python scripts/1_vehicle_state/build_vehicle_state.py --root ~/data/nuscenes                          # 100 Hz, linear, scrive
+  python scripts/1_vehicle_state/build_vehicle_state.py --root ~/data/nuscenes --hz 50 --policy hold --replace
+  python scripts/1_vehicle_state/build_vehicle_state.py --root ~/data/nuscenes --source offline --no-write   # solo parquet
 """
 import argparse
 import json
@@ -20,9 +20,9 @@ from pathlib import Path
 
 import numpy as np
 
-from nusc_io import NuScenesMini
-from ontology_nuscenes import VehicleMonitorV2      # prima di qualunque lettura dal server
-import vehicle_state_lib as L
+from mosaico_nuscenes.nusc_io import NuScenesMini
+from mosaico_nuscenes.ontology_nuscenes import VehicleMonitorV2      # prima di qualunque lettura dal server
+from mosaico_nuscenes import vehicle_state_lib as L
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--root", required=True)
@@ -95,7 +95,7 @@ for s in scenes:
         client.sequence_delete(seq)
     meta = dict(base.user_metadata) if base is not None else ds.scene_metadata(s)
     meta.update({"derived": True, "source_sequence": f"nuscenes_mini_{s}", "product": "vehicle_state",
-                 "script": "06_vehicle_state.py"})
+                 "script": "scripts/1_vehicle_state/build_vehicle_state.py"})
     clean = {k: (None if isinstance(v, float) and np.isnan(v) else v) for k, v in cal[vehicle_of[s]].items()}
     topic_meta = {**params, "calibration": clean, "unit_speed": "m/s",
                   "sources": "can_pose can_imu can_steer can_wheels can_pedals can_vehicle_monitor"}

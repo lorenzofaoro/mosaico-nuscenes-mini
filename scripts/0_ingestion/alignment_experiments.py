@@ -1,7 +1,7 @@
 """Allinea i sensori di una scena nuScenes con SyncTransformer e confronta le politiche.
 
 Fonte dei dati:
-  --source mosaico  legge da Mosaico con DataFrameExtractor (dopo 02_ingest.py)
+  --source mosaico  legge da Mosaico con DataFrameExtractor (dopo scripts/0_ingestion/ingest.py)
   --source offline  costruisce lo stesso DataFrame dai file, senza server
 Le due fonti devono dare numeri identici: è il test che Mosaico non altera i tempi.
 
@@ -13,7 +13,7 @@ Tre esperimenti:
      CAM_FRONT sceglie ogni politica rispetto a quello scelto da nuScenes?
 
 Esempio:
-  python 04_allinea.py --root ~/data/nuscenes --scene scene-0061 --source offline
+  python scripts/0_ingestion/alignment_experiments.py --root ~/data/nuscenes --scene scene-0061 --source offline
 """
 import argparse
 from pathlib import Path
@@ -23,8 +23,8 @@ import pandas as pd
 import pyarrow as pa
 from mosaicolabs.ml import DataFrameExtractor, SyncAsOf, SyncDrop, SyncHold, SyncTransformer
 
-from nusc_io import NuScenesMini
-from sync_extra import SyncLinear, SyncNearest
+from mosaico_nuscenes.nusc_io import NuScenesMini
+from mosaico_nuscenes.sync_extra import SyncLinear, SyncNearest
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--root", required=True)
@@ -63,7 +63,7 @@ def sparse_from_mosaico(scene: str) -> pd.DataFrame:
 
 def sparse_offline(ds: NuScenesMini, scene: str) -> pd.DataFrame:
     """Stesso DataFrame di DataFrameExtractor, ma dai file: Message -> Arrow -> flatten."""
-    from nusc_messages import build_topics
+    from mosaico_nuscenes.nusc_messages import build_topics
     ex = DataFrameExtractor.__new__(DataFrameExtractor)   # serve solo _flatten_and_filter
     ex._timestamp_column_name = "timestamp_ns"
     parts = []

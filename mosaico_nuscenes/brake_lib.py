@@ -26,7 +26,7 @@ import numpy as np
 
 from shapely.geometry import LineString, Point
 
-from nusc_map import NuScenesMap, _coords, to_ego
+from .nusc_map import NuScenesMap, _coords, to_ego
 
 FRONT_OFFSET_M = 3.3          # asse posteriore -> paraurti anteriore (Renault Zoe, circa)
 CAUSES = ["pedone", "veicolo", "ostacolo", "strisce", "stop", "curva", "nessuna"]

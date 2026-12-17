@@ -1,4 +1,4 @@
-"""Punto 4: catalogo di query nominate, usato da 05_scenari.py (stampa) e 09_export_clip.py (clip).
+"""Punto 4: catalogo di query nominate, usato da scripts/4_queries/run_query_catalog.py (stampa) e scripts/5_clips/export_clips.py (clip).
 
 Ogni query ha due forme equivalenti:
   server   QuerySequence (nome + metadati) + espressioni sull'ontologia, eseguite da mosaicod
@@ -9,7 +9,7 @@ filtrare per contesto anche sugli eventi.
 from dataclasses import dataclass, field
 from typing import Callable, Optional
 
-from ontology_nuscenes import BrakeEvent as BE, PedCrossingEvent as PC, VehicleMonitorV2 as VS
+from .ontology_nuscenes import BrakeEvent as BE, PedCrossingEvent as PC, VehicleMonitorV2 as VS
 
 PRODUCTS = {  # prodotto -> (topic, tipo, CSV offline)
     "brake_events": ("events/brake", BE, "out/frenate/eventi_offline.csv"),
