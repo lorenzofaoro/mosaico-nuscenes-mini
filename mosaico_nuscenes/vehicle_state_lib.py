@@ -1,16 +1,16 @@
-"""Punto 1: costruzione di vehicle_state (VehicleMonitorV2) dai CAN a frequenze diverse.
+"""Point 1: building vehicle_state (VehicleMonitorV2) from CAN messages at different rates.
 
-Usato da scripts/1_vehicle_state/build_vehicle_state.py (scrive il topic in Mosaico) e scripts/1_vehicle_state/compare_sync_policies.py
-(esperimento Hold vs Linear). Le sorgenti si leggono da Mosaico (--source mosaico) o dai
-file (--source offline): i due percorsi devono dare gli stessi numeri.
+Used by scripts/1_vehicle_state/build_vehicle_state.py (writes the topic to Mosaico) and scripts/1_vehicle_state/compare_sync_policies.py
+(Hold vs Linear experiment). Sources are read from Mosaico (--source mosaico) or from the
+files (--source offline): the two paths must give the same numbers.
 
-Sorgenti (topic creati da scripts/0_ingestion/ingest.py):
-  can/pose             50 Hz  velocità e accelerazione longitudinale (riferimento principale)
-  can/imu             100 Hz  imbardata, accelerazione laterale
-  can/steer           100 Hz  angolo di sterzo
-  can/wheels          100 Hz  giri/min delle 4 ruote
-  can/pedals         ~1 kHz   freno e acceleratore grezzi (0-1)
-  can/vehicle_monitor   2 Hz  freno in bar e acceleratore: solo per calibrare i pedali
+Sources (topics created by scripts/0_ingestion/ingest.py):
+  can/pose             50 Hz  speed and longitudinal acceleration (main reference)
+  can/imu             100 Hz  yaw rate, lateral acceleration
+  can/steer           100 Hz  steering angle
+  can/wheels          100 Hz  rpm of the 4 wheels
+  can/pedals         ~1 kHz   raw brake and throttle (0-1)
+  can/vehicle_monitor   2 Hz  brake in bar and throttle: only to calibrate the pedals
 """
 from __future__ import annotations
 
@@ -21,13 +21,13 @@ import numpy as np
 import pandas as pd
 from mosaicolabs.ml import SyncAsOf, SyncHold
 
-# I tipi custom vanno registrati PRIMA di leggere dal server: se l'SDK incontra un tag sconosciuto
-# (es. VehicleMonitor) crea al volo una classe con quel nome, e un import successivo di
-# ontology_nuscenes fallisce con "Duplicate ontology registry key".
+# Custom types must be registered BEFORE reading from the server: if the SDK meets an unknown tag
+# (e.g. VehicleMonitor) it creates a class with that name on the fly, and a later import of
+# ontology_nuscenes fails with "Duplicate ontology registry key".
 from . import ontology_nuscenes  # noqa: F401
 from .sync_extra import SyncLinear, SyncNearest
 
-# nome segnale -> (topic, {campo nel DataFrame di Mosaico: chiave nel JSON CAN}, frequenza nominale)
+# signal name -> (topic, {field in the Mosaico DataFrame: key in the CAN JSON}, nominal rate)
 SOURCES = {
     "pose": ("can/pose", {"velocity.linear.x": ("vel", 0), "acceleration.linear.x": ("accel", 0)}, 50),
     "imu": ("can/imu", {"angular_velocity.z": ("rotation_rate", 2), "acceleration.y": ("linear_accel", 1)}, 100),
@@ -46,11 +46,11 @@ FAST = ["pose", "imu", "steer", "wheels", "pedals"]
 
 @dataclass
 class Signal:
-    ts: np.ndarray                 # int64 ns, ordinati
-    val: dict[str, np.ndarray]     # campo -> float64
+    ts: np.ndarray                 # int64 ns, sorted
+    val: dict[str, np.ndarray]     # field -> float64
 
 
-# ------------------------------------------------------------------ lettura sorgenti
+# ------------------------------------------------------------------ reading the sources
 def load_offline(ds, scene: str) -> dict[str, Signal]:
     out = {}
     for name, (_, fields, _) in SOURCES.items():
@@ -59,7 +59,7 @@ def load_offline(ds, scene: str) -> dict[str, Signal]:
         val = {}
         for field, (key, idx) in fields.items():
             col = [m[key] if idx is None else m[key][idx] for m in msgs]
-            # float32 come in Mosaico per i tipi custom, così offline e server coincidono
+            # float32 as in Mosaico for the custom types, so offline and server match
             dtype = np.float32 if name in ("steer", "wheels", "pedals", "vm") else np.float64
             val[field] = np.asarray(col, dtype=dtype).astype(np.float64)
         out[name] = Signal(ts, val)
@@ -70,7 +70,7 @@ def load_mosaico(client, seq_name: str) -> dict[str, Signal]:
     from mosaicolabs.ml import DataFrameExtractor
     sh = client.sequence_handler(seq_name)
     if sh is None:
-        raise SystemExit(f"{seq_name} non trovata: hai eseguito scripts/0_ingestion/ingest.py?")
+        raise SystemExit(f"{seq_name} not found: did you run scripts/0_ingestion/ingest.py?")
     out = {}
     for name, (topic, fields, _) in SOURCES.items():
         server_topic = next(t for t in sh.topics if t.lstrip("/") == topic)
@@ -84,9 +84,9 @@ def load_mosaico(client, seq_name: str) -> dict[str, Signal]:
     return out
 
 
-# ------------------------------------------------------------------ utilità
+# ------------------------------------------------------------------ utilities
 def box_average(ts: np.ndarray, v: np.ndarray, window_ns: int) -> np.ndarray:
-    """Media mobile causale su finestra temporale (t - window, t]: anti-aliasing prima di decimare."""
+    """Causal moving average over the time window (t - window, t]: anti-aliasing before decimating."""
     c = np.concatenate([[0.0], np.cumsum(v)])
     left = np.searchsorted(ts, ts - window_ns, side="right")
     right = np.arange(1, len(ts) + 1)
@@ -112,7 +112,7 @@ def align(grid, sig: Signal, field: str, policy: str, src_hz: float) -> np.ndarr
 
 
 def age_ms(grid, ts) -> np.ndarray:
-    """Età dell'ultimo campione <= t (staleness della sorgente), in ms."""
+    """Age of the last sample <= t (staleness of the source), in ms."""
     i = np.searchsorted(ts, grid, side="right") - 1
     out = np.full(len(grid), np.nan)
     ok = i >= 0
@@ -121,7 +121,7 @@ def age_ms(grid, ts) -> np.ndarray:
 
 
 def runs_at_least(mask: np.ndarray, n: int) -> np.ndarray:
-    """Tiene solo i tratti True lunghi almeno n campioni."""
+    """Keeps only the True runs at least n samples long."""
     out = np.zeros_like(mask)
     i = 0
     while i < len(mask):
@@ -137,12 +137,12 @@ def runs_at_least(mask: np.ndarray, n: int) -> np.ndarray:
     return out
 
 
-# ------------------------------------------------------------------ calibrazione
+# ------------------------------------------------------------------ calibration
 def calibrate(per_scene: dict[str, dict[str, Signal]], vehicle_of: dict[str, str]) -> dict[str, dict]:
-    """Per veicolo (Boston n008 e Singapore n015 sono auto diverse), su tutte le sue scene:
-    - raggio ruota r: v_pose = r * w_ruote, con w in rad/s, a velocità > 3 m/s e marcia quasi dritta;
-    - freno: brake_bar = a * brake_raw + b ai campioni di vehicle_monitor (2 Hz);
-    - acceleratore: throttle_vm = a * throttle_raw + b, idem.
+    """Per vehicle (Boston n008 and Singapore n015 are different cars), over all its scenes:
+    - wheel radius r: v_pose = r * w_wheels, with w in rad/s, above 3 m/s and driving almost straight;
+    - brake: brake_bar = a * brake_raw + b at the vehicle_monitor samples (2 Hz);
+    - throttle: throttle_vm = a * throttle_raw + b, likewise.
     """
     cal = {}
     for veh in sorted(set(vehicle_of.values())):
@@ -156,7 +156,7 @@ def calibrate(per_scene: dict[str, dict[str, Signal]], vehicle_of: dict[str, str
             yaw = np.interp(p.ts, imu.ts, imu.val["angular_velocity.z"])
             ok = (p.val["velocity.linear.x"] > 3) & (np.abs(yaw) < 0.05) & (np.abs(p.val["acceleration.linear.x"]) < 0.5)
             vs.append(p.val["velocity.linear.x"][ok]); ws.append(w_at[ok])
-            # pedali: media degli ultimi 50 ms prima di ogni messaggio vehicle_monitor
+            # pedals: average of the last 50 ms before each vehicle_monitor message
             for raw_key, dst_raw in (("brake_sensor", braw), ("throttle_sensor", traw)):
                 sm = box_average(ped.ts, ped.val[raw_key], 50_000_000)
                 dst_raw.append(np.interp(vm.ts, ped.ts, sm))
@@ -164,11 +164,11 @@ def calibrate(per_scene: dict[str, dict[str, Signal]], vehicle_of: dict[str, str
         v, w = np.concatenate(vs), np.concatenate(ws)
         r = float((v * w).sum() / (w * w).sum()) if len(w) else float("nan")
         c = {"wheel_radius_m": r, "wheel_n": int(len(w))}
-        # pressione con pedale a riposo (quasi sempre ad auto ferma) = mantenimento automatico: la pressione
-        # non viene dal piede, quindi quei punti si escludono dalla calibrazione del pedale
+        # pressure with the pedal at rest (almost always with the car stopped) = automatic hold: the pressure
+        # does not come from the foot, so those points are excluded from the pedal calibration
         xb, yb, sp = np.concatenate(braw), np.concatenate(bbar), np.concatenate(vspd)
         rest = float(np.median(xb[yb == 0])) if np.any(yb == 0) else float(np.min(xb))
-        hold = (xb < rest + 0.01) & (yb > 0.5)        # quasi sempre a veicolo fermo (sp < 1 km/h)
+        hold = (xb < rest + 0.01) & (yb > 0.5)        # almost always with the vehicle stopped (sp < 1 km/h)
         c["brake_rest_raw"], c["brake_hold_points"] = rest, int(hold.sum())
         c["brake_hold_stopped_points"] = int((hold & (sp < 1.0)).sum())
         for name, xs, ys in (("brake", braw, bbar), ("throttle", traw, tvm)):
@@ -195,7 +195,7 @@ def build_state(sig: dict[str, Signal], cal: dict, hz: float = 100, policy: str 
     grid = np.arange(start, end + 1, period, dtype=np.int64)
     hzs = {n: SOURCES[n][2] for n in SOURCES}
 
-    # pedali: anti-aliasing (media sul periodo della griglia) prima di riallineare
+    # pedals: anti-aliasing (average over the grid period) before realigning
     ped = sig["pedals"]
     ped_f = Signal(ped.ts, {k: box_average(ped.ts, v, period) for k, v in ped.val.items()})
 
@@ -213,17 +213,17 @@ def build_state(sig: dict[str, Signal], cal: dict, hz: float = 100, policy: str 
     d["brake_raw"] = align(grid, ped_f, "brake_sensor", policy, hzs["pedals"])
     d["throttle_raw"] = align(grid, ped_f, "throttle_sensor", policy, hzs["pedals"])
     d["brake_bar"] = np.clip(cal["brake_gain"] * d["brake_raw"] + cal["brake_offset"], 0, None)
-    # auto hold: pressione riportata da vehicle_monitor (2 Hz, Hold) con pedale a riposo e auto ferma
+    # auto hold: pressure reported by vehicle_monitor (2 Hz, Hold) with the pedal at rest and the car stopped
     vm_bar = align(grid, sig["vm"], "brake", "hold", hzs["vm"])
     d["brake_hold"] = (vm_bar > 0.5) & (d["brake_raw"] < cal["brake_rest_raw"] + 0.01) & (np.abs(d["speed_mps"]) < 0.3)
     d["throttle"] = np.clip(cal["throttle_gain"] * d["throttle_raw"] + cal["throttle_offset"], 0, None)
 
-    # slittamento: ruote contro pose, e dispersione tra le 4 ruote quando l'auto va dritta
+    # wheel slip: wheels vs pose, and spread between the 4 wheels when the car drives straight
     d["slip_ratio"] = (d["speed_wheels_mps"] - d["speed_mps"]) / np.maximum(np.abs(d["speed_mps"]), 1.0)
     d["wheel_spread"] = (wheels.max(axis=0) - wheels.min(axis=0)) / np.maximum(d["speed_wheels_mps"], 1.0)
     n_min = max(1, int(round(slip_min_ms / 1000 * hz)))
     raw_flag = (np.abs(d["slip_ratio"]) > slip_thr) | ((d["wheel_spread"] > spread_thr) & (np.abs(d["yaw_rate"]) < 0.05))
-    # sotto ~3 m/s gli encoder delle ruote sono grossolani e in ritardo: niente flag
+    # below ~3 m/s the wheel encoders are coarse and lagging: no flag
     raw_flag &= np.abs(d["speed_mps"]) > slip_min_speed
     d["slip"] = runs_at_least(np.nan_to_num(raw_flag).astype(bool), n_min)
 

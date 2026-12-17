@@ -1,4 +1,4 @@
-"""Punto 2, query lato server sugli eventi di frenata (dopo scripts/2_braking/find_braking_events.py).
+"""Point 2, server-side queries on the braking events (after scripts/2_braking/find_braking_events.py).
 
   python scripts/2_braking/query_braking.py
 """
@@ -16,12 +16,12 @@ args = ap.parse_args()
 
 SEQ = "nuscenes_mini_*__brake_events"
 QUERIES = {
-    "nessuna causa evidente": (QuerySequence().with_name_match(SEQ), [BE.Q.cause_main.eq("nessuna")]),
-    "pedone sul percorso": (QuerySequence().with_name_match(SEQ), [BE.Q.has_pedestrian.eq(True)]),
-    "veicolo davanti a meno di 10 m": (QuerySequence().with_name_match(SEQ), [BE.Q.dist_vehicle_m.lt(10.0)]),
-    "senza pedale (rigenerativa)": (QuerySequence().with_name_match(SEQ), [BE.Q.used_pedal.eq(False)]),
-    "forti (< -2 m/s2)": (QuerySequence().with_name_match(SEQ), [BE.Q.peak_decel.lt(-2.0)]),
-    "a Boston": (QuerySequence().with_name_match(SEQ).with_user_metadata("city", eq="boston"), [BE.Q.v_start.gt(0.0)]),
+    "no evident cause": (QuerySequence().with_name_match(SEQ), [BE.Q.cause_main.eq("nessuna")]),
+    "pedestrian on the path": (QuerySequence().with_name_match(SEQ), [BE.Q.has_pedestrian.eq(True)]),
+    "vehicle ahead closer than 10 m": (QuerySequence().with_name_match(SEQ), [BE.Q.dist_vehicle_m.lt(10.0)]),
+    "without pedal (regenerative)": (QuerySequence().with_name_match(SEQ), [BE.Q.used_pedal.eq(False)]),
+    "hard (< -2 m/s2)": (QuerySequence().with_name_match(SEQ), [BE.Q.peak_decel.lt(-2.0)]),
+    "in Boston": (QuerySequence().with_name_match(SEQ).with_user_metadata("city", eq="boston"), [BE.Q.v_start.gt(0.0)]),
 }
 
 with MosaicoClient.connect(args.host, args.port) as client:
@@ -41,6 +41,6 @@ with MosaicoClient.connect(args.host, args.port) as client:
                             .get_data_streamer(start_timestamp_ns=c.timerange.start, end_timestamp_ns=c.timerange.end + 1):
                         e = msg.get_data(BE)
                         hits.append(f"    {scene}  {e.cause_main:8s} {e.v_start * 3.6:3.0f}->{e.v_min * 3.6:3.0f} km/h  "
-                                    f"picco {e.peak_decel:5.2f} m/s2  freno {e.brake_max_bar:4.1f} bar")
-        print(f"{name}: {len(hits)} frenate in {1000 * (time.time() - t):.0f} ms")
-        print("\n".join(hits) if hits else "    nessuna")
+                                    f"peak {e.peak_decel:5.2f} m/s2  brake {e.brake_max_bar:4.1f} bar")
+        print(f"{name}: {len(hits)} braking events in {1000 * (time.time() - t):.0f} ms")
+        print("\n".join(hits) if hits else "    none")

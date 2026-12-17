@@ -1,12 +1,12 @@
-"""Punto 5: lettore delle clip esportate da scripts/5_clips/export_clips.py, pronto per un training.
+"""Point 5: reader for the clips exported by scripts/5_clips/export_clips.py, ready for training.
 
-Funziona senza PyTorch; se torch è installato, ClipDataset è anche un torch.utils.data.Dataset.
-Ogni elemento è una clip (5 s): un dizionario con
-  state    array T x F (vehicle_state allineato) e i nomi delle colonne
-  images   lista di T immagini (PIL) o None
-  lidar    lista di T array N x 4 o None
-  labels   DataFrame degli oggetti (frame ego) per istante
-  event    l'evento che ha generato la clip
+Works without PyTorch; if torch is installed, ClipDataset is also a torch.utils.data.Dataset.
+Each item is a clip (5 s): a dictionary with
+  state    T x F array (aligned vehicle_state) and the column names
+  images   list of T images (PIL) or None
+  lidar    list of T N x 4 arrays or None
+  labels   DataFrame of the objects (ego frame) per instant
+  event    the event that generated the clip
 
   python -m mosaico_nuscenes.clip_dataset out/clips/frenate_tutte
 """
@@ -19,7 +19,7 @@ import pandas as pd
 
 try:
     from torch.utils.data import Dataset as _Base
-except ImportError:            # niente torch: classe base semplice
+except ImportError:            # no torch: plain base class
     _Base = object
 
 STATE_COLS = ["speed_mps", "accel_x", "accel_y", "yaw_rate", "steer_rad", "brake_bar", "throttle"]
@@ -51,11 +51,11 @@ class ClipDataset(_Base):
 
 if __name__ == "__main__":
     ds = ClipDataset(sys.argv[1] if len(sys.argv) > 1 else "out/clips/frenate_tutte")
-    print(f"{len(ds)} clip in {ds.root}")
+    print(f"{len(ds)} clips in {ds.root}")
     print(ds.index.to_string(index=False))
     if len(ds):
         x = ds[0]
-        print(f"\nprima clip {x['clip']}: stato {x['state'].shape} ({', '.join(x['state_cols'])}), "
-              f"{sum(im is not None for im in x['images'])} immagini, "
-              f"{sum(p is not None for p in x['lidar'])} nuvole LiDAR, {len(x['labels'])} etichette, "
-              f"causa evento: {x['event']['event'].get('cause_main', '-')}")
+        print(f"\nfirst clip {x['clip']}: state {x['state'].shape} ({', '.join(x['state_cols'])}), "
+              f"{sum(im is not None for im in x['images'])} images, "
+              f"{sum(p is not None for p in x['lidar'])} LiDAR clouds, {len(x['labels'])} labels, "
+              f"event cause: {x['event']['event'].get('cause_main', '-')}")

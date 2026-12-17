@@ -1,12 +1,12 @@
-"""Conversione nuScenes -> Message Mosaico, topic per topic.
+"""Conversion nuScenes -> Mosaico Message, topic by topic.
 
-Ogni funzione restituisce un TopicSpec con il nome del topic, il tipo di ontologia,
-i metadati e un generatore di Message già ordinati nel tempo.
-Lo stesso codice serve a scripts/0_ingestion/ingest.py (push sul server) e a scripts/0_ingestion/alignment_experiments.py --offline
-(costruzione locale del DataFrame, per confrontare col risultato letto da Mosaico).
+Each function returns a TopicSpec with the topic name, the ontology type,
+the metadata and a generator of Messages already sorted in time.
+The same code is used by scripts/0_ingestion/ingest.py (push to the server) and by scripts/0_ingestion/alignment_experiments.py --offline
+(local construction of the DataFrame, to compare with the result read from Mosaico).
 
-Timestamp: nuScenes dà un solo istante per misura (microsecondi, orologio del veicolo).
-Lo usiamo sia per Message.timestamp_ns (indice in Mosaico) sia per Header.timestamp.
+Timestamps: nuScenes gives one instant per measurement (microseconds, vehicle clock).
+We use it both for Message.timestamp_ns (the index in Mosaico) and for Header.timestamp.
 """
 from __future__ import annotations
 
@@ -33,7 +33,7 @@ class TopicSpec:
     nominal_hz: float
     metadata: dict
     messages: Callable[[], Iterator[Message]]
-    heavy: bool = False          # immagini, LiDAR, radar
+    heavy: bool = False          # images, LiDAR, radar
     group: str = "can"
     count: int = 0
 
@@ -47,7 +47,7 @@ def _hdr(ts_ns: int, frame: str) -> Header:
 
 
 def _quat_wxyz(q) -> Quaternion:
-    # nuScenes usa l'ordine (w, x, y, z); Mosaico vuole i campi x, y, z, w
+    # nuScenes uses the order (w, x, y, z); Mosaico wants the fields x, y, z, w
     w, x, y, z = q
     return Quaternion(x=x, y=y, z=z, w=w)
 
@@ -57,7 +57,7 @@ def build_topics(ds: NuScenesMini, scene: str, can_root=None,
     recs = ds.sensor_records(scene)
     specs: list[TopicSpec] = []
 
-    # ---------------------------------------------------------------- camere ~12 Hz
+    # ---------------------------------------------------------------- cameras ~12 Hz
     for ch in cameras:
         lst = recs[ch]
 
@@ -85,7 +85,7 @@ def build_topics(ds: NuScenesMini, scene: str, can_root=None,
                                {"sensor": LIDAR, "modality": "lidar", "model": "Velodyne HDL-32E"},
                                gen_lidar, heavy=True, group="lidar", count=len(lst)))
 
-    # posa ego a ogni sweep LiDAR (20 Hz, dalla localizzazione): solo metadati, sempre caricata
+    # ego pose at each LiDAR sweep (20 Hz, from localization): metadata only, always loaded
     def gen_ego(lst=recs[LIDAR]):
         for r in lst:
             ts = _ns(r.timestamp_us)
@@ -140,7 +140,7 @@ def build_topics(ds: NuScenesMini, scene: str, can_root=None,
                 acceleration=Acceleration(linear=Vector3d(x=m["accel"][0], y=m["accel"][1],
                                                           z=m["accel"][2]))))
     specs.append(TopicSpec("can/pose", MotionState, 50,
-                           {"can_message": "pose", "note": "accel.x < 0 = decelerazione"},
+                           {"can_message": "pose", "note": "accel.x < 0 = deceleration"},
                            gen_pose, count=len(pose)))
 
     steer = ds.can(scene, "steeranglefeedback", can_root)
@@ -165,7 +165,7 @@ def build_topics(ds: NuScenesMini, scene: str, can_root=None,
                            {"can_message": "vehicle_monitor", "brake_unit": "bar",
                             "speed_unit": "km/h"}, gen_vm, count=len(vm)))
 
-    # CAN veloci per vehicle_state (punto 1)
+    # fast CAN messages for vehicle_state (point 1)
     zvi = ds.can(scene, "zoe_veh_info", can_root)
 
     def gen_wheels():
@@ -187,10 +187,10 @@ def build_topics(ds: NuScenesMini, scene: str, can_root=None,
             yield Message(timestamp_ns=ts, data=PedalSensors(
                 header=_hdr(ts, "ego"), brake_sensor=m["brake_sensor"], throttle_sensor=m["throttle_sensor"]))
     specs.append(TopicSpec("can/pedals", PedalSensors, 930,
-                           {"can_message": "zoesensors", "unit": "grezzo 0-1",
-                            "note": "steering_sensor escluso perche costante"}, gen_pedals, count=len(zs)))
+                           {"can_message": "zoesensors", "unit": "raw 0-1",
+                            "note": "steering_sensor excluded because constant"}, gen_pedals, count=len(zs)))
 
-    # ---------------------------------------------------------------- annotazioni 2 Hz
+    # ---------------------------------------------------------------- annotations 2 Hz
     peds = ds.pedestrians_per_keyframe(scene)
 
     def gen_peds():
@@ -199,7 +199,7 @@ def build_topics(ds: NuScenesMini, scene: str, can_root=None,
             yield Message(timestamp_ns=ts, data=PedestriansNearby(
                 header=_hdr(ts, "ego"), count=p["count"], min_distance_m=p["min_distance_m"]))
     specs.append(TopicSpec("ann/pedestrians", PedestriansNearby, 2,
-                           {"source": "sample_annotation", "note": "ground truth ai keyframe"},
+                           {"source": "sample_annotation", "note": "ground truth at keyframes"},
                            gen_peds, group="ann", count=len(peds)))
     objs = ds.objects_per_keyframe(scene)
 
@@ -216,6 +216,6 @@ def build_topics(ds: NuScenesMini, scene: str, can_root=None,
                 num_lidar_pts=col("num_lidar_pts")))
     specs.append(TopicSpec("ann/objects", AnnotatedObjects, 2,
                            {"source": "sample_annotation", "frame": "map",
-                            "note": "liste parallele, velocita come box_velocity del devkit"},
+                            "note": "parallel lists, velocity as in the devkit box_velocity"},
                            gen_objs, group="ann", count=len(objs)))
     return specs

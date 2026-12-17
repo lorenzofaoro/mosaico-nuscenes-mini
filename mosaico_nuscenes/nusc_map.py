@@ -1,19 +1,19 @@
-"""Mappa vettoriale di nuScenes (map expansion v1.3) senza devkit: poligoni shapely + indice spaziale.
+"""nuScenes vector map (map expansion v1.3) without the devkit: shapely polygons + spatial index.
 
-I JSON stanno in <root>/maps/expansion/<location>.json. Le coordinate sono in metri nel frame
-"map" della location, lo stesso di ego_pose e sample_annotation: niente conversioni.
+The JSON files are in <root>/maps/expansion/<location>.json. Coordinates are in metres in the
+"map" frame of the location, the same as ego_pose and sample_annotation: no conversions needed.
 
-Layer usati dal progetto:
-  ped_crossing  strisce pedonali (poligoni)
-  stop_line     linee di arresto (poligoni) con stop_line_type: PED_CROSSING, TRAFFIC_LIGHT,
+Layers used by the project:
+  ped_crossing  crosswalks (polygons)
+  stop_line     stop lines (polygons) with stop_line_type: PED_CROSSING, TRAFFIC_LIGHT,
                 STOP_SIGN, YIELD, TURN_STOP
-  traffic_light posizione dei semafori (linee). ATTENZIONE: nessuno stato rosso/verde nel dataset
-  walkway, carpark_area, lane, road_segment (is_intersection) per il contesto
+  traffic_light traffic light positions (lines). NOTE: the dataset has no red/green state
+  walkway, carpark_area, lane, road_segment (is_intersection) for context
 
-Uso:
+Usage:
   m = NuScenesMap(root, "boston-seaport")
-  m.near("ped_crossing", x, y, radius=30)          -> lista di record con .geom (shapely)
-  m.ahead("ped_crossing", ego_xy, ego_yaw, 40, 4)  -> record nel corridoio davanti, con distanza
+  m.near("ped_crossing", x, y, radius=30)          -> list of records with .geom (shapely)
+  m.ahead("ped_crossing", ego_xy, ego_yaw, 40, 4)  -> records in the corridor ahead, with distance
 """
 from __future__ import annotations
 
@@ -33,7 +33,7 @@ LINE_LAYERS = ["traffic_light"]
 class MapRecord:
     layer: str
     token: str
-    geom: object                       # shapely Polygon o LineString
+    geom: object                       # shapely Polygon or LineString
     attrs: dict = field(default_factory=dict)
 
 
@@ -41,7 +41,7 @@ class NuScenesMap:
     def __init__(self, root: str | Path, location: str):
         f = Path(root).expanduser() / "maps" / "expansion" / f"{location}.json"
         if not f.exists():
-            raise FileNotFoundError(f"{f} mancante: scarica ed estrai nuScenes-map-expansion-v1.3.zip in <root>/maps")
+            raise FileNotFoundError(f"{f} missing: download and extract nuScenes-map-expansion-v1.3.zip into <root>/maps")
         raw = json.loads(f.read_text())
         self.location = location
         node = {n["token"]: (n["x"], n["y"]) for n in raw["node"]}
@@ -68,7 +68,7 @@ class NuScenesMap:
                                   for r in raw[layer]]
         self._tree = {k: STRtree([r.geom for r in v]) for k, v in self.layers.items()}
 
-    # ------------------------------------------------------------------ ricerche
+    # ------------------------------------------------------------------ queries
     def near(self, layer: str, x: float, y: float, radius: float) -> list[MapRecord]:
         recs = self.layers[layer]
         p = Point(x, y)
@@ -76,7 +76,7 @@ class NuScenesMap:
         return [recs[i] for i in idx if recs[i].geom.distance(p) <= radius]
 
     def contains(self, layer: str, x: float, y: float, margin: float = 0.0) -> list[MapRecord]:
-        """Record del layer che contengono il punto (con margine in metri)."""
+        """Records of the layer that contain the point (with a margin in metres)."""
         p = Point(x, y)
         recs = self.layers[layer]
         idx = self._tree[layer].query(p.buffer(max(margin, 1e-6)))
@@ -84,11 +84,11 @@ class NuScenesMap:
 
     def ahead(self, layer: str, ego_xy, ego_yaw: float, length: float = 40.0,
               half_width: float = 4.0, rear_offset: float = 0.0) -> list[tuple[MapRecord, float]]:
-        """Record che intersecano il corridoio davanti all'ego, con distanza longitudinale (m).
+        """Records that intersect the corridor ahead of the ego car, with longitudinal distance (m).
 
-        La distanza è misurata lungo la direzione di marcia dal punto ego (asse posteriore in
-        nuScenes) al bordo più vicino del record. rear_offset sposta l'origine in avanti,
-        per esempio al paraurti anteriore.
+        The distance is measured along the driving direction from the ego point (rear axle in
+        nuScenes) to the nearest edge of the record. rear_offset moves the origin forward,
+        for example to the front bumper.
         """
         corridor = corridor_polygon(ego_xy, ego_yaw, length, half_width, rear_offset)
         recs = self.layers[layer]
@@ -103,14 +103,14 @@ class NuScenesMap:
         return sorted(out, key=lambda t: t[1])
 
 
-# ---------------------------------------------------------------------- geometria
+# ---------------------------------------------------------------------- geometry
 def yaw_from_quat_wxyz(q) -> float:
     w, x, y, z = q
     return math.atan2(2 * (w * z + x * y), 1 - 2 * (y * y + z * z))
 
 
 def to_ego(px: float, py: float, ego_xy, ego_yaw: float) -> tuple[float, float]:
-    """Punto mappa -> frame ego 2D (x avanti, y sinistra)."""
+    """Map point -> 2D ego frame (x forward, y left)."""
     dx, dy = px - ego_xy[0], py - ego_xy[1]
     c, s = math.cos(ego_yaw), math.sin(ego_yaw)
     return c * dx + s * dy, -s * dx + c * dy

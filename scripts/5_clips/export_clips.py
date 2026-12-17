@@ -1,28 +1,28 @@
-"""Punto 5: per ogni evento trovato da una query, esporta una clip di 5 s già allineata, pronta per il ML.
+"""Point 5: for each event found by a query, exports an already aligned 5 s clip, ready for ML.
 
-Gli eventi vengono da una query del catalogo (query_catalog.py) eseguita da mosaicod, per esempio
-"frenate_tutte", "frenate_per_pedone", "pedoni_strisce_auto_in_moto". Per ogni evento il client
-scarica dal server SOLO la finestra [t - before, t + after] di LiDAR, camera, vehicle_state e
-annotazioni, e la allinea su una griglia ancorata agli istanti del LiDAR (default 10 Hz = uno sweep
-su due):
-  camera          frame più vicino (Nearest), con lo scarto in ms
-  vehicle_state   interpolazione lineare (SyncLinear) dai 100 Hz, con l'età del dato
-  annotazioni     oggetti interpolati per istanza, nel frame dell'auto (x avanti, y sinistra)
+The events come from a catalogue query (mosaico_nuscenes/query_catalog.py) run by mosaicod, for example
+"frenate_tutte", "frenate_per_pedone", "pedoni_strisce_auto_in_moto". For each event the client
+downloads from the server ONLY the window [t - before, t + after] of LiDAR, camera, vehicle_state and
+annotations, and aligns it on a grid anchored to the LiDAR instants (default 10 Hz = one sweep
+out of two):
+  camera          closest frame (Nearest), with the offset in ms
+  vehicle_state   linear interpolation (SyncLinear) from 100 Hz, with the age of the value
+  annotations     objects interpolated per instance, in the car frame (x forward, y left)
 
-Struttura di uscita (una cartella per clip):
-  out/clips/<query>/<scena>_<t>s/
-    state.parquet      una riga per istante della griglia: tempo, file camera e LiDAR, stato veicolo
-    labels.parquet     una riga per oggetto e istante: categoria, istanza, x, y, yaw, velocità (frame ego)
-    cam/000.jpg ...    CAM_FRONT allineata
-    lidar/000.npy ...  N x 4 float32 (x, y, z, intensità) nel frame del sensore
-    event.json         l'evento che ha generato la clip
-    manifest.json      query, parametri, politiche di sync, metadati scena, licenza
-  out/clips/<query>/index.parquet   una riga per clip
+Output layout (one folder per clip):
+  out/clips/<query>/<scene>_<t>s/
+    state.parquet      one row per grid instant: time, camera and LiDAR file, vehicle state
+    labels.parquet     one row per object and instant: category, instance, x, y, yaw, velocity (ego frame)
+    cam/000.jpg ...    aligned CAM_FRONT
+    lidar/000.npy ...  N x 4 float32 (x, y, z, intensity) in the sensor frame
+    event.json         the event that generated the clip
+    manifest.json      query, parameters, sync policies, scene metadata, license
+  out/clips/<query>/index.parquet   one row per clip
 
   python scripts/5_clips/export_clips.py --query frenate_tutte
   python scripts/5_clips/export_clips.py --query pedoni_strisce_auto_in_moto --hz 20
   python scripts/5_clips/export_clips.py --query frenate_tutte --source offline --root ~/data/nuscenes
-Poi:  python -m mosaico_nuscenes.clip_dataset out/clips/frenate_tutte
+Then:  python -m mosaico_nuscenes.clip_dataset out/clips/frenate_tutte
 """
 import argparse
 import json
@@ -44,12 +44,12 @@ from mosaico_nuscenes.sources import STATE_FIELDS, OfflineSource, ServerSource
 ap = argparse.ArgumentParser()
 ap.add_argument("--query", default="frenate_tutte", choices=[k for k, v in C.Q.items() if v.product in
                                                              ("brake_events", "ped_crossing_events")])
-ap.add_argument("--root", help="serve per --source offline e per i metadati di scena")
+ap.add_argument("--root", help="needed for --source offline and for the scene metadata")
 ap.add_argument("--source", choices=["mosaico", "offline"], default="mosaico")
 ap.add_argument("--before", type=float, default=2.5)
 ap.add_argument("--after", type=float, default=2.5)
-ap.add_argument("--hz", type=float, default=10, help="griglia: 20 = ogni sweep LiDAR, 10 = uno su due")
-ap.add_argument("--no-lidar", action="store_true", help="niente nuvole di punti (clip più leggere)")
+ap.add_argument("--hz", type=float, default=10, help="grid: 20 = every LiDAR sweep, 10 = one out of two")
+ap.add_argument("--no-lidar", action="store_true", help="no point clouds (lighter clips)")
 ap.add_argument("--max-clips", type=int, default=50)
 ap.add_argument("--out", default="out/clips")
 ap.add_argument("--host", default="localhost")
@@ -66,7 +66,7 @@ ds = NuScenesMini(args.root) if args.root else None
 src = ServerSource(args.host, args.port) if args.source == "mosaico" else OfflineSource(ds)
 
 
-# ------------------------------------------------------------------ 1. eventi dalla query
+# ------------------------------------------------------------------ 1. events from the query
 def events_server():
     topic_name, otype, _ = C.PRODUCTS[nq.product]
     resp = src.client.query(query=C.server_query(args.query))
@@ -98,7 +98,7 @@ def events_offline():
 
 t_q = time.time()
 events = events_server() if args.source == "mosaico" else events_offline()
-# un evento per istante (più pedoni nello stesso keyframe = una sola clip)
+# one event per instant (several pedestrians in the same keyframe = a single clip)
 seen, uniq = set(), []
 for e in sorted(events, key=lambda e: (e[0], e[1])):
     key = (e[0], e[1] // (100 * MS))
@@ -106,9 +106,9 @@ for e in sorted(events, key=lambda e: (e[0], e[1])):
         seen.add(key)
         uniq.append(e)
 events = uniq[:args.max_clips]
-print(f"query '{args.query}' ({nq.title}): {len(events)} eventi in {time.time() - t_q:.1f}s")
+print(f"query '{args.query}' ({nq.title}): {len(events)} events in {time.time() - t_q:.1f}s")
 
-# ------------------------------------------------------------------ 2. una clip per evento
+# ------------------------------------------------------------------ 2. one clip per event
 cache, index = {}, []
 lin = SyncLinear(200 * MS)
 for scene, t_ev, info in events:
@@ -122,7 +122,7 @@ for scene, t_ev, info in events:
     d = root / name
     (d / "cam").mkdir(parents=True)
 
-    # griglia ancorata al LiDAR
+    # grid anchored to the LiDAR
     sweeps = [] if args.no_lidar else src.lidar(scene, a, b)
     if sweeps:
         step = max(1, round(20 / args.hz))
@@ -156,18 +156,18 @@ for scene, t_ev, info in events:
         n_pts.append(len(pts))
     rows["lidar_file"] = lid_file or [None] * len(grid)
     rows["lidar_points"] = n_pts or [0] * len(grid)
-    # vehicle_state: Linear dai 100 Hz
+    # vehicle_state: Linear from 100 Hz
     for k in STATE_FIELDS:
         vals = st[k].astype(float)
         rows[k] = np.array([np.nan if x is None else x for x in lin.apply(grid, st_ts, vals)], float)
     i_prev = np.searchsorted(st_ts, grid, side="right") - 1
     rows["state_age_ms"] = np.where(i_prev >= 0, (grid - st_ts[np.clip(i_prev, 0, None)]) / 1e6, np.nan)
-    # posa ego (per chi vuole riportare tutto nel frame mappa)
+    # ego pose (for those who want to bring everything back to the map frame)
     poses = [ego.at(int(t)) for t in grid]
     rows["ego_x"], rows["ego_y"], rows["ego_yaw"] = zip(*poses)
     pd.DataFrame(rows).to_parquet(d / "state.parquet")
 
-    # annotazioni nel frame ego, interpolate su ogni istante della griglia
+    # annotations in the ego frame, interpolated on each grid instant
     lab = []
     for i, t in enumerate(grid):
         x, y, yaw = poses[i]
@@ -187,29 +187,29 @@ for scene, t_ev, info in events:
 
     if ds:
         meta = ds.scene_metadata(scene)
-    else:                                   # dal server: metadati della sequence base
+    else:                                   # from the server: metadata of the base sequence
         meta = dict(src.client.sequence_handler(f"nuscenes_mini_{scene}").user_metadata or {})
     (d / "event.json").write_text(json.dumps({"scene": scene, "timestamp_ns": int(t_ev), "query": args.query,
                                               "event": info}, indent=2, default=str))
     (d / "manifest.json").write_text(json.dumps({
         "query": args.query, "query_title": nq.title, "source": args.source,
-        "window_s": [-args.before, args.after], "grid": "istanti LiDAR" if sweeps else f"uniforme {args.hz:g} Hz",
+        "window_s": [-args.before, args.after], "grid": "LiDAR instants" if sweeps else f"uniform {args.hz:g} Hz",
         "grid_hz": args.hz, "sync": {"camera": "nearest", "vehicle_state": "linear (max gap 200 ms)",
-                                     "annotations": "interpolazione lineare per istanza tra keyframe 2 Hz"},
-        "frames": {"state/labels": "ego: x avanti, y sinistra (asse posteriore)", "lidar": "sensore LIDAR_TOP"},
+                                     "annotations": "linear interpolation per instance between 2 Hz keyframes"},
+        "frames": {"state/labels": "ego: x forward, y left (rear axle)", "lidar": "LIDAR_TOP sensor"},
         "scene_metadata": meta,
-        "license": "nuScenes CC BY-NC-SA 4.0: solo uso non commerciale, non ridistribuire i dati"},
+        "license": "nuScenes CC BY-NC-SA 4.0: non-commercial use only, do not redistribute the data"},
         indent=2, default=str))
     size = sum(f.stat().st_size for f in d.rglob("*") if f.is_file()) / 1e6
     index.append({"clip": name, "scene": scene, "timestamp_ns": int(t_ev), "n_frames": len(grid),
                   "n_lidar": len(sweeps), "n_cam": sum(f is not None for f in cam_file),
                   "n_labels": len(lab), "size_mb": round(size, 1), "export_s": round(time.time() - t0, 1),
                   "cause": info.get("cause_main", ""), **{k: meta.get(k) for k in ("city", "is_night", "is_rain")}})
-    print(f"  {name}: {len(grid)} istanti, {len(sweeps)} sweep LiDAR, {index[-1]['n_cam']} frame, "
-          f"{len(lab)} etichette, {size:.1f} MB in {index[-1]['export_s']}s")
+    print(f"  {name}: {len(grid)} instants, {len(sweeps)} LiDAR sweeps, {index[-1]['n_cam']} frames, "
+          f"{len(lab)} labels, {size:.1f} MB in {index[-1]['export_s']}s")
 
 idx = pd.DataFrame(index)
 idx.to_parquet(root / "index.parquet")
 if len(idx):
-    print(f"\n{len(idx)} clip in {root}/, {idx.size_mb.sum():.0f} MB totali, "
+    print(f"\n{len(idx)} clips in {root}/, {idx.size_mb.sum():.0f} MB total, "
           f"{idx.export_s.mean():.1f} s per clip")

@@ -1,7 +1,7 @@
-"""Lettura di nuScenes (v1.0-mini) e dell'espansione CAN bus senza nuscenes-devkit.
+"""Reads nuScenes (v1.0-mini) and the CAN bus expansion without nuscenes-devkit.
 
-Il devkit non serve: le tabelle sono JSON e i dati sono file binari semplici.
-Evitarlo elimina anche i conflitti di versione con numpy 2 richiesto da mosaicolabs.
+The devkit is not needed: the tables are JSON and the data are plain binary files.
+Avoiding it also removes version conflicts with numpy 2, required by mosaicolabs.
 """
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ CAMERAS = ["CAM_FRONT", "CAM_FRONT_LEFT", "CAM_FRONT_RIGHT",
 RADARS = ["RADAR_FRONT", "RADAR_FRONT_LEFT", "RADAR_FRONT_RIGHT",
           "RADAR_BACK_LEFT", "RADAR_BACK_RIGHT"]
 LIDAR = "LIDAR_TOP"
-# Messaggi CAN usati (nome file -> frequenza nominale dal README del devkit)
+# CAN messages used (file name -> nominal rate from the devkit README)
 CAN_MESSAGES = {"ms_imu": 100, "pose": 50, "steeranglefeedback": 100,
                 "vehicle_monitor": 2, "zoe_veh_info": 100, "zoesensors": 1000}
 
@@ -26,9 +26,9 @@ CAN_MESSAGES = {"ms_imu": 100, "pose": 50, "steeranglefeedback": 100,
 class SensorRecord:
     token: str
     channel: str
-    timestamp_us: int      # istante di acquisizione (orologio comune del veicolo)
-    filename: str          # relativo alla radice del dataset
-    is_key_frame: bool     # True = keyframe a 2 Hz, quello annotato e "sincronizzato"
+    timestamp_us: int      # capture instant (common vehicle clock)
+    filename: str          # relative to the dataset root
+    is_key_frame: bool     # True = 2 Hz keyframe, the annotated and "synchronized" one
     sample_token: str
     ego_pose_token: str
 
@@ -38,7 +38,7 @@ class NuScenesMini:
         self.root = Path(root).expanduser()
         meta = self.root / version
         if not meta.is_dir():
-            raise FileNotFoundError(f"Non trovo {meta}: controlla --root")
+            raise FileNotFoundError(f"{meta} not found: check --root")
         t = lambda name: json.loads((meta / f"{name}.json").read_text())
         self.scene = t("scene")
         self.sample = {r["token"]: r for r in t("sample")}
@@ -75,14 +75,14 @@ class NuScenesMini:
         log = self.log[s["log_token"]]
         desc = s["description"]
         words = [w.strip().lower() for w in desc.split(",") if w.strip()]
-        # ora locale dal nome del log: n015-2018-07-24-11-22-45+0800 -> 11
+        # local hour from the log name: n015-2018-07-24-11-22-45+0800 -> 11
         hour = int(log["logfile"].split("-")[4])
         return {"dataset": "nuscenes", "version": self.version, "scene": name,
                 "description": desc, "location": log["location"],
                 "city": "boston" if log["location"].startswith("boston") else "singapore",
                 "date_captured": log["date_captured"], "vehicle": log["vehicle"],
                 "hour_local": hour, "nbr_samples": s["nbr_samples"],
-                # tag per le query del punto 4 (QuerySequence().with_user_metadata(...))
+                # tags for the point 4 queries (QuerySequence().with_user_metadata(...))
                 "is_night": "night" in words,
                 "is_rain": any("rain" in w for w in words),
                 "has_peds": any("ped" in w for w in words),
@@ -91,7 +91,7 @@ class NuScenesMini:
                 "keywords": ";".join(words)}
 
     def sensor_records(self, name: str) -> dict[str, list[SensorRecord]]:
-        """Tutti i sample_data (keyframe e sweep) della scena, per canale, in ordine di tempo."""
+        """All sample_data (keyframes and sweeps) of the scene, per channel, in time order."""
         scene_tok = self.scene_by_name(name)["token"]
         out: dict[str, list[SensorRecord]] = defaultdict(list)
         for r in self.sample_data:
@@ -106,7 +106,7 @@ class NuScenesMini:
         return dict(out)
 
     def keyframes(self, name: str) -> list[dict]:
-        """Keyframe ufficiali (2 Hz): per ognuno, il timestamp scelto da nuScenes per ogni canale."""
+        """Official keyframes (2 Hz): for each, the timestamp chosen by nuScenes for each channel."""
         recs = self.sensor_records(name)
         by_sample = defaultdict(dict)
         for ch, lst in recs.items():
@@ -120,9 +120,9 @@ class NuScenesMini:
     def ego_pose_of(self, rec: SensorRecord) -> dict:
         return self.ego_pose[rec.ego_pose_token]
 
-    # ------------------------------------------------------------ annotazioni
+    # ------------------------------------------------------------ annotations
     def pedestrians_per_keyframe(self, name: str, ego_channel: str = LIDAR) -> list[dict]:
-        """Per ogni keyframe: numero di pedoni annotati e distanza minima dall'ego (m)."""
+        """For each keyframe: number of annotated pedestrians and minimum distance from the ego car (m)."""
         out = []
         for rec in self.sensor_records(name)[ego_channel]:
             if not rec.is_key_frame:
@@ -138,7 +138,7 @@ class NuScenesMini:
         return out
 
     def objects_per_keyframe(self, name: str, ego_channel: str = LIDAR) -> list[dict]:
-        """Per ogni keyframe: tutte le annotazioni 3D (frame mappa), con categoria, attributo e velocità."""
+        """For each keyframe: all 3D annotations (map frame), with category, attribute and velocity."""
         if not hasattr(self, "_ann_by_token"):
             self._ann_by_token = {a["token"]: a for a in self.annotations}
             attr = json.loads((self.root / self.version / "attribute.json").read_text())
@@ -164,7 +164,7 @@ class NuScenesMini:
         return out
 
     def _velocity(self, a: dict, max_dt: float = 1.5) -> tuple[float, float]:
-        """Come box_velocity del devkit: (successiva - precedente) / dt, solo nel piano xy."""
+        """Like the devkit box_velocity: (next - previous) / dt, in the xy plane only."""
         prev = self._ann_by_token.get(a["prev"]) or a
         nxt = self._ann_by_token.get(a["next"]) or a
         if prev is nxt:
@@ -177,7 +177,7 @@ class NuScenesMini:
         return ((nxt["translation"][0] - prev["translation"][0]) / dt,
                 (nxt["translation"][1] - prev["translation"][1]) / dt)
 
-    # -------------------------------------------------------------- file dati
+    # -------------------------------------------------------------- data files
     def read_bytes(self, rec: SensorRecord) -> bytes:
         return (self.root / rec.filename).read_bytes()
 
@@ -186,7 +186,7 @@ class NuScenesMini:
         return np.fromfile(self.root / rec.filename, dtype=np.float32).reshape(-1, 5)
 
     def read_radar(self, rec: SensorRecord) -> dict[str, np.ndarray]:
-        """Radar .pcd binario (PCD v0.7): restituisce un dict campo -> array."""
+        """Binary radar .pcd (PCD v0.7): returns a dict field -> array."""
         raw = (self.root / rec.filename).read_bytes()
         end = raw.index(b"DATA binary\n") + len(b"DATA binary\n")
         header = {}
@@ -203,14 +203,14 @@ class NuScenesMini:
 
     # ------------------------------------------------------------------ CAN
     def can(self, name: str, message: str, can_root: str | Path | None = None) -> list[dict]:
-        """Messaggi CAN della scena (es. 'ms_imu', 'pose', 'vehicle_monitor').
+        """CAN messages of the scene (e.g. 'ms_imu', 'pose', 'vehicle_monitor').
 
-        Il file è scene-XXXX_<message>.json. utime è in microsecondi, stesso orologio dei sensori.
+        The file is scene-XXXX_<message>.json. utime is in microseconds, same clock as the sensors.
         """
         base = Path(can_root).expanduser() if can_root else self.root / "can_bus"
         f = base / f"{name}_{message}.json"
         if not f.exists():
-            raise FileNotFoundError(f"{f} mancante: hai estratto can_bus.zip dentro --root?")
+            raise FileNotFoundError(f"{f} missing: did you extract can_bus.zip inside --root?")
         data = json.loads(f.read_text())
         data.sort(key=lambda m: m["utime"])
         return data

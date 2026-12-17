@@ -1,5 +1,5 @@
-"""Punto 1, query lato server su vehicle_state: il filtro e il raggruppamento in intervalli
-(clusterize) li fa mosaicod, il client riceve solo gli intervalli.
+"""Point 1, server-side queries on vehicle_state: filtering and grouping into intervals
+(clusterize) are done by mosaicod, the client only receives the intervals.
 
   python scripts/1_vehicle_state/query_vehicle_state.py
   python scripts/1_vehicle_state/query_vehicle_state.py --gap-ms 500
@@ -12,20 +12,20 @@ from mosaicolabs import MosaicoClient, Query, QueryOntologyCatalog, QuerySequenc
 from mosaico_nuscenes.ontology_nuscenes import VehicleMonitorV2 as VS
 
 ap = argparse.ArgumentParser()
-ap.add_argument("--gap-ms", type=int, default=300, help="due intervalli più vicini di così si fondono")
+ap.add_argument("--gap-ms", type=int, default=300, help="two intervals closer than this are merged")
 ap.add_argument("--host", default="localhost")
 ap.add_argument("--port", type=int, default=6726)
 args = ap.parse_args()
 
-SEQ = "nuscenes_mini_*__vehicle_state"   # senza * sarebbe un nome esatto
+SEQ = "nuscenes_mini_*__vehicle_state"   # without * it would be an exact name
 QUERIES = {
-    "freno > 5 bar": (QuerySequence().with_name_match(SEQ), VS.Q.brake_bar.gt(5.0)),
-    "decelerazione < -2 m/s2": (QuerySequence().with_name_match(SEQ), VS.Q.accel_x.lt(-2.0)),
-    "slittamento sospetto": (QuerySequence().with_name_match(SEQ), VS.Q.slip.eq(True)),
-    "mantenimento automatico": (QuerySequence().with_name_match(SEQ), VS.Q.brake_hold.eq(True)),
-    "decelerazione < -1 di notte": (QuerySequence().with_name_match(SEQ).with_user_metadata("is_night", eq=True),
+    "brake > 5 bar": (QuerySequence().with_name_match(SEQ), VS.Q.brake_bar.gt(5.0)),
+    "deceleration < -2 m/s2": (QuerySequence().with_name_match(SEQ), VS.Q.accel_x.lt(-2.0)),
+    "suspected wheel slip": (QuerySequence().with_name_match(SEQ), VS.Q.slip.eq(True)),
+    "automatic brake hold": (QuerySequence().with_name_match(SEQ), VS.Q.brake_hold.eq(True)),
+    "deceleration < -1 at night": (QuerySequence().with_name_match(SEQ).with_user_metadata("is_night", eq=True),
                                     VS.Q.accel_x.lt(-1.0)),
-    "decelerazione < -1 a Boston": (QuerySequence().with_name_match(SEQ).with_user_metadata("city", eq="boston"),
+    "deceleration < -1 in Boston": (QuerySequence().with_name_match(SEQ).with_user_metadata("city", eq="boston"),
                                     VS.Q.accel_x.lt(-1.0)),
 }
 
@@ -41,5 +41,5 @@ with MosaicoClient.connect(args.host, args.port) as client:
                     a, b = (c.timerange.start - t0) / 1e9, (c.timerange.end - t0) / 1e9
                     lines.append(f"    {item.sequence.name.replace('nuscenes_mini_', '').replace('__vehicle_state', '')}"
                                  f"  {a:5.1f}-{b:5.1f} s  ({b - a:.1f} s)")
-        print(f"{name}: {len(lines)} intervalli in {1000 * (time.time() - t):.0f} ms")
-        print("\n".join(lines) if lines else "    nessuno")
+        print(f"{name}: {len(lines)} intervals in {1000 * (time.time() - t):.0f} ms")
+        print("\n".join(lines) if lines else "    none")

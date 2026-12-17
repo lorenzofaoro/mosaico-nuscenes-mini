@@ -1,4 +1,4 @@
-policy,uguale_a_nuScenes_%,scarto_medio_ms,buchi
+policy,same_as_nuScenes_%,mean_offset_ms,gaps
 Hold,100.0,35.417825,0
 AsOf(1.5T),100.0,35.417825,0
 Drop(T),100.0,35.417825,0

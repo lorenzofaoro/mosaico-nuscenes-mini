@@ -1,14 +1,14 @@
-"""Punto 1, esperimento: quanto si perde ricostruendo un segnale lento con Hold, AsOf, Nearest o Linear?
+"""Point 1, experiment: how much is lost when rebuilding a slow signal with Hold, AsOf, Nearest or Linear?
 
-Metodo (su tutte le scene):
-  1. verità = segnale veloce: velocità dalla pose (50 Hz) e pedale del freno (zoesensors, mediato a 100 Hz);
-  2. lo si sottocampiona a f = 2, 5, 10, 20 Hz, come se il sensore fosse lento;
-  3. lo si ricostruisce sugli istanti originali con ogni politica e si misura l'errore:
-     RMSE su tutta la scena, RMSE solo in frenata (decelerazione < --decel), ritardo nel rilevare
-     l'inizio di una frenata (pedale oltre riposo + 0,05 per almeno 200 ms).
-Produce out/politiche/confronto.csv, confronto.png e frenata_<scena>.png.
+Method (on all scenes):
+  1. truth = fast signal: speed from the pose (50 Hz) and brake pedal (zoesensors, averaged to 100 Hz);
+  2. it is downsampled to f = 2, 5, 10, 20 Hz, as if the sensor were slow;
+  3. it is rebuilt on the original instants with each policy, and the error is measured:
+     RMSE over the whole scene, RMSE while braking only (deceleration < --decel), delay in detecting
+     the start of a braking (pedal above rest + 0.05 for at least 200 ms).
+Produces out/politiche/confronto.csv, confronto.png and frenata_<scene>.png.
 
-  python scripts/1_vehicle_state/compare_sync_policies.py --root ~/data/nuscenes                 # sorgenti da Mosaico
+  python scripts/1_vehicle_state/compare_sync_policies.py --root ~/data/nuscenes                 # sources from Mosaico
   python scripts/1_vehicle_state/compare_sync_policies.py --root ~/data/nuscenes --source offline
 """
 import argparse
@@ -45,14 +45,14 @@ else:
 
 
 def subsample(ts, v, f):
-    """Simula un sensore a f Hz: prende il campione più vicino a un orologio uniforme."""
+    """Simulates a sensor at f Hz: takes the sample closest to a uniform clock."""
     clock = np.arange(ts[0], ts[-1], int(1e9 / f))
     idx = np.unique(np.clip(np.searchsorted(ts, clock), 0, len(ts) - 1))
     return ts[idx], v[idx]
 
 
 def onsets(ts, v, thr, min_on_ns=200_000_000, min_off_ns=1_000_000_000):
-    """Inizi di frenata "veri": sopra soglia per almeno 200 ms, dopo almeno 1 s sotto soglia."""
+    """"True" braking onsets: above threshold for at least 200 ms, after at least 1 s below threshold."""
     above = v > thr
     out, last_off_start, i = [], ts[0] - min_off_ns, 0
     while i < len(v):
@@ -72,7 +72,7 @@ def onsets(ts, v, thr, min_on_ns=200_000_000, min_off_ns=1_000_000_000):
 rows = []
 for s in scenes:
     p, ped, vm = sig[s]["pose"], sig[s]["pedals"], sig[s]["vm"]
-    # verità 1: velocità pose 50 Hz;  verità 2: pedale freno mediato su 10 ms e preso a 100 Hz
+    # truth 1: pose speed at 50 Hz;  truth 2: brake pedal averaged over 10 ms and taken at 100 Hz
     t_v, v = p.ts, p.val["velocity.linear.x"]
     braking = p.val["acceleration.linear.x"] < args.decel
     sm = L.box_average(ped.ts, ped.val["brake_sensor"], 10_000_000)
@@ -94,7 +94,7 @@ for s in scenes:
                    "brake_rmse_raw": np.sqrt(np.nanmean((rb - b) ** 2)),
                    "coverage_%": 100 * min(ok_v.mean(), ok_b.mean()),
                    "n_brake_onsets": len(true_on)}
-            # ritardo nel vedere l'inizio frenata: per ogni inizio vero, inizio ricostruito più vicino entro 1 s
+            # delay in seeing the braking onset: for each true onset, closest rebuilt onset within 1 s
             rec_on = onsets(t_b[ok_b], rb[ok_b], rest + 0.05)
             lags = []
             for t in true_on:
@@ -109,11 +109,11 @@ df.to_csv(out / "confronto.csv", index=False)
 summary = (df.groupby(["f_hz", "policy"])
              [["speed_rmse_mps", "speed_rmse_braking_mps", "brake_rmse_raw", "onset_lag_ms", "coverage_%"]]
              .mean().round(3).reset_index())
-print("Media su tutte le scene (velocità in m/s, freno in unità grezze 0-1, ritardo in ms)\n")
+print("Mean over all scenes (speed in m/s, brake in raw 0-1 units, delay in ms)\n")
 print(summary.to_string(index=False))
 summary.to_csv(out / "confronto_medie.csv", index=False)
 
-# ---------------------------------------------------------------- grafici
+# ---------------------------------------------------------------- plots
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
@@ -122,7 +122,7 @@ import matplotlib.ticker
 colors = {"hold": "#d62728", "asof": "#ff7f0e", "nearest": "#2ca02c", "linear": "#1f77b4"}
 fig, axs = plt.subplots(1, 3, figsize=(14, 4))
 for ax, col, title in zip(axs, ["speed_rmse_mps", "speed_rmse_braking_mps", "onset_lag_ms"],
-                          ["RMSE velocità (m/s)", "RMSE velocità in frenata (m/s)", "ritardo inizio frenata (ms)"]):
+                          ["speed RMSE (m/s)", "speed RMSE while braking (m/s)", "braking onset delay (ms)"]):
     for pol in POLICIES:
         d = summary[summary.policy == pol]
         ax.plot(d.f_hz, d[col], "o-", color=colors[pol], label=pol)
@@ -130,14 +130,14 @@ for ax, col, title in zip(axs, ["speed_rmse_mps", "speed_rmse_braking_mps", "ons
     ax.set_xticks(args.freqs)
     ax.set_xticklabels([f"{f:g}" for f in args.freqs])
     ax.xaxis.set_minor_formatter(matplotlib.ticker.NullFormatter())
-    ax.set_xlabel("frequenza del sensore simulato (Hz)")
+    ax.set_xlabel("rate of the simulated sensor (Hz)")
     ax.set_title(title, fontsize=10)
     ax.grid(alpha=0.3)
-axs[0].legend(title="asof = hold se non ci sono buchi", title_fontsize=7)
+axs[0].legend(title="asof = hold when there are no gaps", title_fontsize=7)
 fig.tight_layout()
 fig.savefig(out / "confronto.png", dpi=110)
 
-# una frenata reale: vehicle_monitor 2 Hz contro vehicle_state 100 Hz (Hold e Linear)
+# a real braking event: vehicle_monitor 2 Hz vs vehicle_state 100 Hz (Hold and Linear)
 s = args.plot_scene
 veh = ds.scene_metadata(s)["vehicle"]
 cal = L.calibrate(sig, {x: ds.scene_metadata(x)["vehicle"] for x in scenes})[veh]
@@ -147,19 +147,19 @@ t0 = st["linear"].timestamp_ns.iloc[0]
 i = int(np.argmax(st["linear"].brake_bar.to_numpy()))
 tc = (st["linear"].timestamp_ns.iloc[i] - t0) / 1e9
 fig, (a1, a2) = plt.subplots(2, 1, figsize=(10, 6), sharex=True)
-a1.step((vm.ts - t0) / 1e9, vm.val["brake"], where="post", color="gray", lw=2, label="vehicle_monitor 2 Hz (originale)")
+a1.step((vm.ts - t0) / 1e9, vm.val["brake"], where="post", color="gray", lw=2, label="vehicle_monitor 2 Hz (original)")
 for pol, d in st.items():
-    a1.plot((d.timestamp_ns - t0) / 1e9, d.brake_bar, color=colors[pol], lw=1, label="vehicle_state 100 Hz (pedale ~1 kHz calibrato)")
-a1.set_ylabel("freno (bar)")
+    a1.plot((d.timestamp_ns - t0) / 1e9, d.brake_bar, color=colors[pol], lw=1, label="vehicle_state 100 Hz (calibrated ~1 kHz pedal)")
+a1.set_ylabel("brake (bar)")
 a1.legend(fontsize=8)
 a2.step((vm.ts - t0) / 1e9, vm.val["vehicle_speed"] / 3.6, where="post", color="gray", lw=2, label="vehicle_monitor 2 Hz")
 a2.plot((st["linear"].timestamp_ns - t0) / 1e9, st["linear"].speed_mps, color=colors["linear"], label="pose 50 Hz -> 100 Hz linear")
-a2.plot((st["linear"].timestamp_ns - t0) / 1e9, st["linear"].speed_wheels_mps, color="purple", lw=0.8, label="ruote 100 Hz")
-a2.set_ylabel("velocità (m/s)")
-a2.set_xlabel("tempo dall'inizio scena (s)")
+a2.plot((st["linear"].timestamp_ns - t0) / 1e9, st["linear"].speed_wheels_mps, color="purple", lw=0.8, label="wheels 100 Hz")
+a2.set_ylabel("speed (m/s)")
+a2.set_xlabel("time from the start of the scene (s)")
 a2.legend(fontsize=8)
 a1.set_xlim(max(0, tc - 6), tc + 6)
-fig.suptitle(f"{s}: frenata più forte", fontsize=10)
+fig.suptitle(f"{s}: hardest braking", fontsize=10)
 fig.tight_layout()
 fig.savefig(out / f"frenata_{s}.png", dpi=110)
-print(f"\nsalvati {out / 'confronto.png'} e {out / f'frenata_{s}.png'}")
+print(f"\nsaved {out / 'confronto.png'} and {out / f'frenata_{s}.png'}")

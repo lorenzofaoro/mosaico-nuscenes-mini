@@ -1,20 +1,20 @@
-"""Politiche di sincronizzazione aggiuntive per mosaicolabs.ml.SyncTransformer.
+"""Extra synchronization policies for mosaicolabs.ml.SyncTransformer.
 
-Le tre politiche dell'SDK 0.9.0 (SyncHold, SyncAsOf, SyncDrop) guardano solo al passato:
-a ogni istante della griglia prendono l'ultimo campione <= t. Per dati registrati
-(training offline) si può guardare anche al futuro. Basta implementare il protocollo
-SyncPolicy, cioè un metodo apply(grid, s_ts, s_val) -> array di oggetti con None dove manca.
+The three policies of SDK 0.9.0 (SyncHold, SyncAsOf, SyncDrop) only look at the past:
+at each grid instant they take the last sample <= t. For recorded data
+(offline training) we can also look into the future. It is enough to implement the
+SyncPolicy protocol, i.e. a method apply(grid, s_ts, s_val) -> object array with None where missing.
 
-Attenzione: SyncTransformer porta da un chunk al successivo solo l'ultimo campione passato.
-Queste politiche vedono il campione "dopo" solo se è nello stesso chunk, quindi usale con
-finestre lunghe (to_pandas_chunks(window_sec=...) >= durata della scena) o accetta
-qualche None ai bordi dei chunk.
+Note: SyncTransformer carries only the last past sample from one chunk to the next.
+These policies see the "next" sample only if it is in the same chunk, so use them with
+long windows (to_pandas_chunks(window_sec=...) >= scene duration) or accept
+a few None values at chunk borders.
 """
 import numpy as np
 
 
 class SyncNearest:
-    """Campione più vicino nel tempo (prima o dopo), entro tolerance_ns."""
+    """Closest sample in time (before or after), within tolerance_ns."""
 
     def __init__(self, tolerance_ns: int):
         self._tol = tolerance_ns
@@ -32,10 +32,10 @@ class SyncNearest:
 
 
 class SyncLinear:
-    """Interpolazione lineare tra il campione prima e quello dopo.
+    """Linear interpolation between the sample before and the sample after.
 
-    Solo per valori numerici scalari. Se i due campioni distano più di max_gap_ns
-    (sensore muto, messaggio perso) il punto resta None invece di inventare dati.
+    Scalar numeric values only. If the two samples are more than max_gap_ns apart
+    (silent sensor, lost message) the point stays None instead of inventing data.
     """
 
     def __init__(self, max_gap_ns: int):

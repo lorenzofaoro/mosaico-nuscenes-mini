@@ -1,21 +1,20 @@
-"""Punto 2: frenate e causa candidata (euristica, non causalità).
+"""Point 2: braking events and candidate cause (a heuristic, not causality).
 
-Per ogni frenata guardiamo cosa c'era sul percorso che l'auto ha poi fatto davvero (dati registrati), tra `lookback` secondi prima dell'inizio
-e 0,5 s dopo, usando le annotazioni 3D (2 Hz, interpolate per istanza) e la mappa vettoriale.
-Cause candidate, in ordine di priorità per la causa principale:
-  pedone       pedone in carreggiata (non sul marciapiede) sul percorso davanti entro ped_corridor m,
-               oppure in movimento dritto davanti all'auto (chi attraversa prima di una svolta)
-  veicolo      veicolo o ciclista non parcheggiato sul percorso entro veh_dist m, che si avvicina
-               o è a meno di 2 s di distanza; oppure che entra nel percorso davanti a noi nei
-               prossimi merge_horizon_s secondi (svolta, immissione: vehicle_merging)
-  strisce      poligono ped_crossing davanti entro cross_dist metri
-  ostacolo     coni o barriere (lavori) sul percorso o ai suoi lati (3 m) entro obst_dist metri
-  strisce      (vedi sopra)
-  stop         stop_line davanti entro stop_dist metri (semaforo se di tipo TRAFFIC_LIGHT;
-               lo stato del semaforo non esiste nel dataset)
-  curva        il percorso gira di almeno curve_deg gradi nei prossimi curve_len metri
-  nessuna      nessuna regola soddisfatta: la categoria da guardare a occhio
-Le distanze sono dal paraurti anteriore: la posa ego di nuScenes è sull'asse posteriore.
+For each braking event we look at what was on the path the car actually drove next (recorded data), from `lookback` seconds before the start
+to 0.5 s after, using the 3D annotations (2 Hz, interpolated per instance) and the vector map.
+Candidate causes, in priority order for the main cause (values stored in Italian):
+  pedone       pedestrian: on the road (not on the sidewalk) on the path ahead within ped_corridor m,
+  (pedestrian) or moving straight ahead of the car (someone crossing before a turn)
+  veicolo      vehicle: vehicle or cyclist, not parked, on the path within veh_dist m, closing in
+  (vehicle)    or less than 2 s ahead; or entering the path ahead of us in the
+               next merge_horizon_s seconds (turn, merging: vehicle_merging)
+  ostacolo     obstacle: cones or barriers (road works) on the path or beside it (3 m) within obst_dist m
+  strisce      crosswalk: ped_crossing polygon ahead within cross_dist metres
+  stop         stop_line ahead within stop_dist metres (traffic light if of type TRAFFIC_LIGHT;
+               the traffic light state does not exist in the dataset)
+  curva        curve: the path turns by at least curve_deg degrees in the next curve_len metres
+  nessuna      none: no rule matched, the category to check by eye
+Distances are from the front bumper: the nuScenes ego pose is on the rear axle.
 """
 from __future__ import annotations
 
@@ -28,16 +27,19 @@ from shapely.geometry import LineString, Point
 
 from .nusc_map import NuScenesMap, _coords, to_ego
 
-FRONT_OFFSET_M = 3.3          # asse posteriore -> paraurti anteriore (Renault Zoe, circa)
+FRONT_OFFSET_M = 3.3          # rear axle -> front bumper (Renault Zoe, approx.)
 CAUSES = ["pedone", "veicolo", "ostacolo", "strisce", "stop", "curva", "nessuna"]
+# English labels for display (the Italian values are what is stored on the server)
+CAUSE_EN = {"pedone": "pedestrian", "veicolo": "vehicle", "ostacolo": "obstacle", "strisce": "crosswalk",
+            "stop": "stop line", "curva": "curve", "nessuna": "none"}
 
 
 @dataclass
 class Params:
-    decel: float = -1.0           # m/s^2: frenata se accel_x sotto
-    brake_bar: float = 3.0        # oppure freno sopra (bar)
-    v_min: float = 1.0            # m/s: sotto non è una frenata ma un'auto (quasi) ferma
-    gap_ms: int = 300             # intervalli più vicini si fondono
+    decel: float = -1.0           # m/s^2: braking if accel_x below
+    brake_bar: float = 3.0        # or brake above (bar)
+    v_min: float = 1.0            # m/s: below this it is not braking but a (nearly) stopped car
+    gap_ms: int = 300             # closer intervals are merged
     min_dur_s: float = 0.3
     lookback_s: float = 1.0
     ped_dist: float = 10.0
@@ -47,11 +49,11 @@ class Params:
     veh_half_width: float = 1.5
     cross_dist: float = 20.0
     stop_dist: float = 20.0
-    obst_dist: float = 20.0       # coni e barriere (lavori) sul percorso
-    obst_half_width: float = 3.0     # i coni di un restringimento stanno ai lati della corsia
-    curve_deg: float = 30.0       # curva: cambio di direzione del percorso nei prossimi curve_len metri
+    obst_dist: float = 20.0       # cones and barriers (road works) on the path
+    obst_half_width: float = 3.0     # the cones of a lane narrowing are at the sides of the lane
+    curve_deg: float = 30.0       # curve: change of direction of the path in the next curve_len metres
     curve_len: float = 20.0
-    merge_dist: float = 45.0      # veicolo che entra nel nostro percorso più avanti (svolta, immissione)
+    merge_dist: float = 45.0      # vehicle entering our path further ahead (turn, merging)
     merge_horizon_s: float = 6.0
 
 
@@ -86,8 +88,8 @@ class Event:
     brake_max_bar: float = 0.0
     used_pedal: bool = False
     cause_main: str = "nessuna"
-    causes: dict = field(default_factory=dict)       # causa -> bool
-    dist: dict = field(default_factory=dict)         # causa -> distanza minima (m) o None
+    causes: dict = field(default_factory=dict)       # cause -> bool
+    dist: dict = field(default_factory=dict)         # cause -> minimum distance (m) or None
     closing_speed: float | None = None
     stop_type: str = ""
     curve_deg: float = 0.0
@@ -95,7 +97,7 @@ class Event:
     confidence: float = 0.0
 
 
-# ------------------------------------------------------------------ intervalli
+# ------------------------------------------------------------------ intervals
 def intervals_from_mask(ts: np.ndarray, mask: np.ndarray, gap_ns: int) -> list[tuple[int, int]]:
     t = ts[mask]
     if len(t) == 0:
@@ -114,9 +116,9 @@ def merge(intervals, gap_ns):
     return out
 
 
-# ------------------------------------------------------------------ oggetti interpolati
+# ------------------------------------------------------------------ interpolated objects
 def objects_at(kfs: list[Keyframe], t: int, max_extrap_ns: int = 500_000_000) -> dict:
-    """Oggetti all'istante t: interpolazione lineare per istanza tra i due keyframe vicini."""
+    """Objects at instant t: linear interpolation per instance between the two nearest keyframes."""
     if not kfs:
         return {}
     tss = np.array([k.ts for k in kfs])
@@ -143,10 +145,10 @@ def objects_at(kfs: list[Keyframe], t: int, max_extrap_ns: int = 500_000_000) ->
     return out
 
 
-# ------------------------------------------------------------------ cause
+# ------------------------------------------------------------------ causes
 def future_path(ego: EgoTrack, t: int, length: float) -> LineString:
-    """Percorso che l'auto farà davvero (dati registrati): dalla posizione a t per `length` metri.
-    Se l'auto si ferma prima, il percorso prosegue dritto nell'ultima direzione."""
+    """Path the car will actually drive (recorded data): from the position at t for `length` metres.
+    If the car stops earlier, the path continues straight in the last direction."""
     i0 = int(np.searchsorted(ego.ts, t))
     x0, y0, yaw0 = ego.at(t)
     pts, dist = [(x0, y0)], 0.0
@@ -171,29 +173,29 @@ def future_path(ego: EgoTrack, t: int, length: float) -> LineString:
 
 def assign_cause(ev: Event, ego: EgoTrack, kfs: list[Keyframe], m: NuScenesMap, ego_speed_at,
                  p: Params) -> Event:
-    """Guarda lungo il percorso futuro dell'auto (non un rettangolo dritto: conta nelle curve)."""
+    """Looks along the future path of the car (not a straight rectangle: it matters in curves)."""
     best = {c: None for c in CAUSES[:-1]}
     closing, stop_type, ped_lat = None, "", 0.0
     L = max(p.ped_corridor, p.veh_dist, p.cross_dist, p.stop_dist) + FRONT_OFFSET_M
     for t in np.arange(ev.start_ns - int(p.lookback_s * 1e9), ev.start_ns + 500_000_000 + 1, 250_000_000):
-        # (lookback 1 s: oggetti visti poco prima; sono comunque tenuti solo se sul percorso davanti)
+        # (lookback 1 s: objects seen shortly before; they are kept only if on the path ahead)
         t = int(t)
         x, y, yaw = ego.at(t)
         path = future_path(ego, t, L)
         v_ego = ego_speed_at(t)
 
         def along(px, py):
-            """(distanza dal paraurti lungo il percorso, scostamento laterale)"""
+            """(distance from the bumper along the path, lateral offset)"""
             pt = Point(px, py)
             return path.project(pt) - FRONT_OFFSET_M, path.distance(pt)
 
-        # oggetti: solo fino all'inizio frenata (il conducente reagisce a ciò che ha già visto)
+        # objects: only up to the start of braking (the driver reacts to what they have already seen)
         for o in (objects_at(kfs, t).values() if t <= ev.start_ns else []):
             s_, lat = along(o["x"], o["y"])
             s_ -= o.get("length", 0) / 2
             cat, attr = o["category"], o.get("attribute", "")
             if cat.startswith("human.pedestrian"):
-                # pedone davanti, sul percorso (o dritto davanti e in movimento) e non sul marciapiede
+                # pedestrian ahead, on the path (or straight ahead and moving) and not on the sidewalk
                 ex, ey = to_ego(o["x"], o["y"], (x, y), yaw)
                 straight = 0 <= ex - FRONT_OFFSET_M <= p.ped_corridor and abs(ey) < p.ped_half_width and "moving" in attr
                 if straight and not (0 <= s_ <= p.ped_corridor and lat < p.ped_half_width):
@@ -209,29 +211,29 @@ def assign_cause(ev: Event, ego: EgoTrack, kfs: list[Keyframe], m: NuScenesMap, 
                     vx, vy = o.get("vx"), o.get("vy")
                     v_obj = 0.0
                     if vx is not None and not math.isnan(vx):
-                        v_obj = vx * math.cos(yaw) + vy * math.sin(yaw)   # componente lungo la marcia
+                        v_obj = vx * math.cos(yaw) + vy * math.sin(yaw)   # component along the driving direction
                     cl = v_ego - v_obj
                     headway = s_ / max(v_ego, 0.5)
-                    # conta se ci stiamo avvicinando o se siamo a meno di 2 s di distanza
+                    # counts if we are closing in or less than 2 s behind
                     if (cl > 0.5 or headway < 2.0) and (best["veicolo"] is None or s_ < best["veicolo"]):
                         best["veicolo"], closing = s_, cl
         if t not in (ev.start_ns, ev.start_ns + 250_000_000):
-            continue      # la mappa è statica: conta solo ciò che è ancora davanti all'inizio frenata
+            continue      # the map is static: only what is still ahead at the start of braking counts
         corridor = path.buffer(2.0)
         for layer, key, lim in (("ped_crossing", "strisce", p.cross_dist), ("stop_line", "stop", p.stop_dist)):
             for rec in m.near(layer, x, y, L):
                 if not rec.geom.intersects(corridor):
                     continue
                 if key == "stop" and path.distance(rec.geom.centroid) > 2.0:
-                    continue      # stop line di un'altra corsia (es. senso opposto): il centro non è sul percorso
+                    continue      # stop line of another lane (e.g. opposite direction): its centre is not on the path
                 inter = rec.geom.intersection(corridor)
                 d = min(path.project(Point(c)) for c in _coords(inter)) - FRONT_OFFSET_M
                 if 1.0 <= d <= lim and (best[key] is None or d < best[key]):
                     best[key] = d
                     if key == "stop":
                         stop_type = rec.attrs.get("stop_line_type", "")
-    # veicolo che si immette: ora non è sul percorso, ma nei prossimi secondi ci entra davanti a noi
-    # (dati registrati: sappiamo dove andrà). Tipico: auto che svolta e ci taglia la strada.
+    # vehicle merging in: not on the path now, but it enters it ahead of us in the next seconds
+    # (recorded data: we know where it will go). Typical case: a car turning and cutting us off.
     pathm = future_path(ego, ev.start_ns, p.merge_dist + FRONT_OFFSET_M)
     now = objects_at(kfs, ev.start_ns)
     for tok, o in now.items():
@@ -239,21 +241,21 @@ def assign_cause(ev: Event, ego: EgoTrack, kfs: list[Keyframe], m: NuScenesMap, 
                 or "without_rider" in o.get("attribute", ""):
             continue
         if pathm.distance(Point(o["x"], o["y"])) < p.veh_half_width:
-            continue      # già sul percorso: lo gestisce la regola "veicolo"
+            continue      # already on the path: handled by the "veicolo" rule
         for k in kfs:
             if not (ev.start_ns < k.ts <= ev.start_ns + p.merge_horizon_s * 1e9) or tok not in k.objs:
                 continue
             q = k.objs[tok]
             pt = Point(q["x"], q["y"])
             ex_, ey_, _ = ego.at(k.ts)
-            # davanti all'auto in QUEL momento (non rispetto a dove era a inizio frenata)
+            # ahead of the car at THAT moment (not relative to where it was at the start of braking)
             s_m = pathm.project(pt) - pathm.project(Point(ex_, ey_)) - FRONT_OFFSET_M
             if pathm.distance(pt) < p.veh_half_width and 0 <= s_m <= p.merge_dist:
                 if best["veicolo"] is None:
                     best["veicolo"], ev.vehicle_merging = s_m, True
                 break
 
-    # curva: di quanto gira il percorso tra 2 m e curve_len m davanti, a inizio frenata
+    # curve: how much the path turns between 2 m and curve_len m ahead, at the start of braking
     path0 = future_path(ego, ev.start_ns, p.curve_len + 2)
     a0, a1 = path0.interpolate(0.5), path0.interpolate(2.0)
     b0, b1 = path0.interpolate(p.curve_len), path0.interpolate(p.curve_len + 2)
@@ -271,9 +273,9 @@ def assign_cause(ev: Event, ego: EgoTrack, kfs: list[Keyframe], m: NuScenesMap, 
     for c in CAUSES[:-1]:
         if ev.causes[c]:
             ev.cause_main = c
-            ev.confidence = 1 - min(best[c] / lim[c], 1) * 0.5           # 1 = vicinissimo, 0,5 = al limite
+            ev.confidence = 1 - min(best[c] / lim[c], 1) * 0.5           # 1 = very close, 0.5 = at the limit
             if c == "pedone":
-                ev.confidence *= 1 - 0.4 * min(ped_lat / p.ped_half_width, 1)  # pedone al bordo: meno sicuro
+                ev.confidence *= 1 - 0.4 * min(ped_lat / p.ped_half_width, 1)  # pedestrian at the edge: less certain
             if c == "curva":
                 ev.confidence = min(1.0, ev.curve_deg / 90)
             ev.confidence = round(ev.confidence, 2)
@@ -284,7 +286,7 @@ def assign_cause(ev: Event, ego: EgoTrack, kfs: list[Keyframe], m: NuScenesMap, 
 
 
 def describe_state(ev: Event, st_ts: np.ndarray, st: dict) -> Event:
-    """Riempie i numeri della frenata da vehicle_state (array a 100 Hz)."""
+    """Fills in the numbers of the braking event from vehicle_state (100 Hz arrays)."""
     m = (st_ts >= ev.start_ns) & (st_ts <= ev.end_ns)
     if not m.any():
         return ev

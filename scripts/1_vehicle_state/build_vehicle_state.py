@@ -1,17 +1,17 @@
-"""Punto 1: costruisce vehicle_state (VehicleMonitorV2) e lo salva in Mosaico come topic.
+"""Point 1: builds vehicle_state (VehicleMonitorV2) and saves it in Mosaico as a topic.
 
-Frequenza e politica sono parametri. La calibrazione (raggio ruota, freno, acceleratore) si fa
-per veicolo su tutte le sue scene: Boston (n008) e Singapore (n015) sono due auto diverse.
+Rate and policy are parameters. Calibration (wheel radius, brake, throttle) is done
+per vehicle over all its scenes: Boston (n008) and Singapore (n015) are two different cars.
 
-Dove finisce il topic: in una sequence derivata nuscenes_mini_<scena>__vehicle_state, con gli
-stessi metadati della sequence originale (is_night, city, ...) più parametri e calibrazione.
-Motivo: l'SDK 0.9.0 non ha un comando per cancellare un singolo topic, quindi per poter rifare il
-calcolo con altri parametri teniamo i derivati in una sequence che si può cancellare e ricreare
-(--replace) senza toccare i dati grezzi.
+Where the topic goes: into a derived sequence nuscenes_mini_<scene>__vehicle_state, with the
+same metadata as the original sequence (is_night, city, ...) plus parameters and calibration.
+Reason: SDK 0.9.0 has no command to delete a single topic, so to be able to redo the
+computation with other parameters we keep derived data in a sequence that can be deleted and recreated
+(--replace) without touching the raw data.
 
-  python scripts/1_vehicle_state/build_vehicle_state.py --root ~/data/nuscenes                          # 100 Hz, linear, scrive
+  python scripts/1_vehicle_state/build_vehicle_state.py --root ~/data/nuscenes                          # 100 Hz, linear, writes
   python scripts/1_vehicle_state/build_vehicle_state.py --root ~/data/nuscenes --hz 50 --policy hold --replace
-  python scripts/1_vehicle_state/build_vehicle_state.py --root ~/data/nuscenes --source offline --no-write   # solo parquet
+  python scripts/1_vehicle_state/build_vehicle_state.py --root ~/data/nuscenes --source offline --no-write   # parquet only
 """
 import argparse
 import json
@@ -21,7 +21,7 @@ from pathlib import Path
 import numpy as np
 
 from mosaico_nuscenes.nusc_io import NuScenesMini
-from mosaico_nuscenes.ontology_nuscenes import VehicleMonitorV2      # prima di qualunque lettura dal server
+from mosaico_nuscenes.ontology_nuscenes import VehicleMonitorV2      # before any read from the server
 from mosaico_nuscenes import vehicle_state_lib as L
 
 ap = argparse.ArgumentParser()
@@ -33,9 +33,9 @@ ap.add_argument("--policy", choices=["linear", "hold", "asof", "nearest"], defau
 ap.add_argument("--slip-thr", type=float, default=0.10)
 ap.add_argument("--spread-thr", type=float, default=0.15)
 ap.add_argument("--slip-min-ms", type=float, default=100)
-ap.add_argument("--slip-min-speed", type=float, default=3.0, help="m/s: sotto, niente flag di slittamento")
-ap.add_argument("--no-write", action="store_true", help="non scrivere in Mosaico, solo parquet")
-ap.add_argument("--replace", action="store_true", help="ricrea la sequence derivata se esiste")
+ap.add_argument("--slip-min-speed", type=float, default=3.0, help="m/s: below this, no wheel slip flag")
+ap.add_argument("--no-write", action="store_true", help="do not write to Mosaico, parquet only")
+ap.add_argument("--replace", action="store_true", help="recreate the derived sequence if it exists")
 ap.add_argument("--out", default="out/vehicle_state")
 ap.add_argument("--host", default="localhost")
 ap.add_argument("--port", type=int, default=6726)
@@ -53,23 +53,23 @@ if args.source == "mosaico" or not args.no_write:
     from mosaicolabs import MosaicoClient
     client = MosaicoClient.connect(args.host, args.port)
 
-# 1. sorgenti di tutte le scene (servono tutte per calibrare per veicolo)
+# 1. sources of all scenes (all are needed to calibrate per vehicle)
 t0 = time.time()
 sig = {}
 for s in all_scenes:
     sig[s] = L.load_mosaico(client, f"nuscenes_mini_{s}") if args.source == "mosaico" else L.load_offline(ds, s)
-print(f"sorgenti lette da {args.source} in {time.time() - t0:.1f}s")
+print(f"sources read from {args.source} in {time.time() - t0:.1f}s")
 
-# 2. calibrazione per veicolo
+# 2. calibration per vehicle
 cal = L.calibrate(sig, vehicle_of)
 for veh, c in cal.items():
-    print(f"calibrazione {veh}: raggio ruota {c['wheel_radius_m']:.3f} m, "
-          f"freno bar = {c['brake_gain']:.1f} x raw {c['brake_offset']:+.1f} (R2 {c['brake_r2']:.2f}, "
-          f"{c['brake_hold_points']} punti di mantenimento automatico esclusi), "
-          f"acceleratore R2 {c['throttle_r2']:.2f}")
+    print(f"calibration {veh}: wheel radius {c['wheel_radius_m']:.3f} m, "
+          f"brake bar = {c['brake_gain']:.1f} x raw {c['brake_offset']:+.1f} (R2 {c['brake_r2']:.2f}, "
+          f"{c['brake_hold_points']} automatic hold points excluded), "
+          f"throttle R2 {c['throttle_r2']:.2f}")
 (out / "calibrazione.json").write_text(json.dumps(cal, indent=2))
 
-# 3. vehicle_state per scena
+# 3. vehicle_state per scene
 params = {"hz": args.hz, "policy": args.policy, "slip_thr": args.slip_thr,
           "spread_thr": args.spread_thr, "slip_min_ms": args.slip_min_ms, "slip_min_speed": args.slip_min_speed}
 tag = f"{args.policy}_{args.hz:g}hz"
@@ -79,8 +79,8 @@ for s in scenes:
                        slip_min_speed=args.slip_min_speed)
     f = out / f"{s}_{tag}_{args.source}.parquet"
     df.to_parquet(f)
-    print(f"{s}: {len(df)} righe a {args.hz:g} Hz, v max {df.speed_mps.max():4.1f} m/s, "
-          f"freno max {df.brake_bar.max():4.1f} bar, slip {int(df.slip.sum())} campioni, "
+    print(f"{s}: {len(df)} rows at {args.hz:g} Hz, v max {df.speed_mps.max():4.1f} m/s, "
+          f"brake max {df.brake_bar.max():4.1f} bar, slip {int(df.slip.sum())} samples, "
           f"auto hold {100 * df.brake_hold.mean():3.0f}%  -> {f}")
     if args.no_write:
         continue
@@ -90,7 +90,7 @@ for s in scenes:
     seq = f"nuscenes_mini_{s}__vehicle_state"
     if client.sequence_handler(seq) is not None:
         if not args.replace:
-            print(f"  {seq} esiste già, salto (usa --replace)")
+            print(f"  {seq} already exists, skipping (use --replace)")
             continue
         client.sequence_delete(seq)
     meta = dict(base.user_metadata) if base is not None else ds.scene_metadata(s)
@@ -109,7 +109,7 @@ for s in scenes:
             vals = {k: (bool(getattr(row, k)) if df[k].dtype == bool else float(getattr(row, k))) for k in fields}
             tw.push(message=Message(timestamp_ns=ts, data=VehicleMonitorV2(
                 header=Header(timestamp=Time.from_nanoseconds(ts), frame_id="ego"), **vals)))
-    print(f"  scritto {seq}/vehicle_state ({len(df)} msg)")
+    print(f"  written {seq}/vehicle_state ({len(df)} msg)")
 
 if client is not None:
     client.close()

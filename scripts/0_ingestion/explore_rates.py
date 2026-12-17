@@ -1,6 +1,6 @@
-"""Esplora nuScenes mini dai file, senza Mosaico: frequenze reali, jitter, buchi.
+"""Explores nuScenes mini from the files, without Mosaico: real rates, jitter, gaps.
 
-Produce out/frequenze.csv e out/timeline_<scena>.png (un secondo di eventi per sensore).
+Produces out/frequenze.csv and out/timeline_<scene>.png (one second of events per sensor).
   python scripts/0_ingestion/explore_rates.py --root ~/data/nuscenes
 """
 import argparse
@@ -37,9 +37,9 @@ for scene in ds.scene_names():
 
 df = pd.DataFrame(rows)
 df.to_csv(out / "frequenze.csv", index=False)
-summary = df.groupby("stream").agg(n_medio=("n", "mean"), hz=("hz", "median"),
-                                   jitter_ms=("jitter_ms", "median"), buco_max_ms=("gap_max_ms", "max"))
-print("\nRiepilogo sulle 10 scene")
+summary = df.groupby("stream").agg(n_mean=("n", "mean"), hz=("hz", "median"),
+                                   jitter_ms=("jitter_ms", "median"), max_gap_ms=("gap_max_ms", "max"))
+print("\nSummary over the 10 scenes")
 print(summary.round(1).sort_values("hz").to_string())
 
 try:
@@ -47,18 +47,18 @@ try:
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
     names = [n for n in stamps if n != "can/zoesensors"]
-    t0 = stamps["LIDAR_TOP"][0] + 2_000_000          # un secondo a partire da 2 s
+    t0 = stamps["LIDAR_TOP"][0] + 2_000_000          # one second starting at 2 s
     fig, ax = plt.subplots(figsize=(11, 0.32 * len(names) + 1))
     for i, n in enumerate(names):
         ts = (stamps[n] - t0) / 1e3
         ts = ts[(ts >= 0) & (ts <= 1000)]
         ax.plot(ts, np.full(len(ts), i), "|", ms=10, color="#1f5aa6" if not n.startswith("can") else "#b5531c")
     ax.set_yticks(range(len(names)), names, fontsize=8)
-    ax.set_xlabel("ms (1 secondo della scena)")
-    ax.set_title(f"{args.plot_scene}: ogni tacca è una misura")
+    ax.set_xlabel("ms (1 second of the scene)")
+    ax.set_title(f"{args.plot_scene}: each tick is a measurement")
     ax.grid(axis="x", alpha=.3)
     fig.tight_layout()
     fig.savefig(out / f"timeline_{args.plot_scene}.png", dpi=130)
-    print(f"\nGrafico: {out}/timeline_{args.plot_scene}.png")
+    print(f"\nPlot: {out}/timeline_{args.plot_scene}.png")
 except ImportError:
-    print("(matplotlib non installato: niente grafico)")
+    print("(matplotlib not installed: no plot)")

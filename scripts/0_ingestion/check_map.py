@@ -1,9 +1,9 @@
-"""Controllo della mappa vettoriale (punto 0): per ogni scena conta strisce, linee di stop e
-semafori incontrati lungo il percorso, e i pedoni annotati che stanno sulle strisce.
+"""Vector map check (point 0): for each scene, counts crosswalks, stop lines and
+traffic lights met along the path, and the annotated pedestrians standing on crosswalks.
 
-Non usa Mosaico: serve a verificare che map expansion e annotazioni 3D si "parlino"
-(stesso frame di coordinate) prima di costruirci sopra i punti 2 e 3.
-Produce out/mappa_scene.csv e out/mappa_<scena>.png (vista dall'alto).
+It does not use Mosaico: it checks that the map expansion and the 3D annotations "speak" to each other
+(same coordinate frame) before building points 2 and 3 on top of them.
+Produces out/mappa_scene.csv and out/mappa_<scene>.png (top view).
 
   python scripts/0_ingestion/check_map.py --root ~/data/nuscenes
   python scripts/0_ingestion/check_map.py --root ~/data/nuscenes --plot-scene scene-0553
@@ -20,7 +20,7 @@ ap = argparse.ArgumentParser()
 ap.add_argument("--root", required=True)
 ap.add_argument("--out", default="out")
 ap.add_argument("--plot-scene", default="scene-0553")
-ap.add_argument("--ahead", type=float, default=40, help="lunghezza del corridoio davanti (m)")
+ap.add_argument("--ahead", type=float, default=40, help="length of the corridor ahead (m)")
 args = ap.parse_args()
 out = Path(args.out)
 out.mkdir(exist_ok=True)
@@ -36,7 +36,7 @@ for scene in ds.scene_names():
     m = maps[loc]
     poses = [ds.ego_pose_of(r) for r in ds.sensor_records(scene)[LIDAR]]
     seen = {"ped_crossing": set(), "stop_line": set(), "traffic_light": set()}
-    for e in poses[::4]:                                   # ~5 Hz basta per il conteggio
+    for e in poses[::4]:                                   # ~5 Hz is enough for counting
         xy, yaw = e["translation"][:2], yaw_from_quat_wxyz(e["rotation"])
         for layer in ("ped_crossing", "stop_line"):
             seen[layer] |= {r.token for r, _ in m.ahead(layer, xy, yaw, args.ahead, 4)}
@@ -47,20 +47,20 @@ for scene in ds.scene_names():
             if o["category"].startswith("human.pedestrian") and m.contains("ped_crossing", o["x"], o["y"], 0.5):
                 peds_on.add(o["instance_token"])
     rows.append({"scene": scene, "location": loc, "is_night": meta["is_night"], "is_rain": meta["is_rain"],
-                 "strisce_davanti": len(seen["ped_crossing"]), "stop_line_davanti": len(seen["stop_line"]),
-                 "semafori_30m": len(seen["traffic_light"]), "pedoni_su_strisce": len(peds_on)})
+                 "crosswalks_ahead": len(seen["ped_crossing"]), "stop_lines_ahead": len(seen["stop_line"]),
+                 "traffic_lights_30m": len(seen["traffic_light"]), "peds_on_crosswalks": len(peds_on)})
 
 df = pd.DataFrame(rows)
 print(df.to_string(index=False))
 df.to_csv(out / "mappa_scene.csv", index=False)
 
-# ---------------------------------------------------------------- vista dall'alto
+# ---------------------------------------------------------------- top view
 try:
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 except ImportError:
-    raise SystemExit("matplotlib non installato: salto il grafico")
+    raise SystemExit("matplotlib not installed: skipping the plot")
 
 scene = args.plot_scene
 m = maps[ds.scene_metadata(scene)["location"]]
@@ -79,9 +79,9 @@ for layer, (fc, ec) in styles.items():
             ax.fill(*part.exterior.xy, fc=fc, ec=ec or fc, lw=0.6, alpha=0.9)
 for rec in m.near("traffic_light", cx, cy, r):
     ax.plot(*rec.geom.xy, color="green", lw=3)
-ax.plot(xs, ys, color="black", lw=2, label="percorso ego")
-ax.plot(xs[0], ys[0], "k^", ms=9, label="ego inizio")
-ax.plot(xs[-1], ys[-1], "ks", ms=7, label="ego fine")
+ax.plot(xs, ys, color="black", lw=2, label="ego path")
+ax.plot(xs[0], ys[0], "k^", ms=9, label="ego start")
+ax.plot(xs[-1], ys[-1], "ks", ms=7, label="ego end")
 for kf in ds.objects_per_keyframe(scene):
     for o in kf["objects"]:
         if o["category"].startswith("human.pedestrian"):
@@ -90,8 +90,8 @@ for kf in ds.objects_per_keyframe(scene):
 ax.set_xlim(cx - r, cx + r)
 ax.set_ylim(cy - r, cy + r)
 ax.set_aspect("equal")
-ax.set_title(f"{scene}: strisce (blu), stop line (rosso), semafori (verde), pedoni (rosso = sulle strisce)", fontsize=9)
+ax.set_title(f"{scene}: crosswalks (blue), stop lines (red), traffic lights (green), pedestrians (red = on a crosswalk)", fontsize=9)
 ax.legend(loc="upper right")
 f = out / f"mappa_{scene}.png"
 fig.savefig(f, dpi=110, bbox_inches="tight")
-print(f"salvato {f}")
+print(f"saved {f}")

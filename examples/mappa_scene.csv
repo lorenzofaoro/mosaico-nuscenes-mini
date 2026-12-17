@@ -1,4 +1,4 @@
-scene,location,is_night,is_rain,strisce_davanti,stop_line_davanti,semafori_30m,pedoni_su_strisce
+scene,location,is_night,is_rain,crosswalks_ahead,stop_lines_ahead,traffic_lights_30m,peds_on_crosswalks
 scene-0061,singapore-onenorth,False,False,3,7,12,16
 scene-0103,boston-seaport,False,False,3,7,5,12
 scene-0553,boston-seaport,False,False,1,3,11,7

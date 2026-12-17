@@ -718,9 +718,11 @@ repository root.
 | **Point 5: clips** (`scripts/5_clips/`) | | |
 | `export_clips.py` | 5 s clips for any catalogue query | yes / no |
 
-Some query names, event causes and console messages are in Italian, as the project was developed
-in Italian: *frenate* = braking events, *pedone* = pedestrian, *strisce* = crosswalks,
-*notte* = night, *pioggia* = rain.
+Code, comments and console output are in English. Two things stay in Italian because they are
+part of the data: the query names of the catalogue and the cause values stored in `events/brake`
+(*frenate* = braking events, *pedone* = pedestrian, *veicolo* = vehicle, *strisce* = crosswalk,
+*notte* = night, *pioggia* = rain). The plots in `examples/` were generated before the translation
+and still have Italian labels; running the scripts again produces them in English.
 
 ---
 

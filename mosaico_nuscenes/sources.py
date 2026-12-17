@@ -1,20 +1,20 @@
-"""Accesso ai dati per i punti 2-5, con la stessa interfaccia da Mosaico o dai file.
+"""Data access for points 2-5, with the same interface from Mosaico or from the files.
 
-ServerSource legge da mosaicod (il percorso "vero" del progetto); OfflineSource ricostruisce
-gli stessi oggetti dai file di nuScenes, per verificare che server e file diano gli stessi numeri.
-Entrambe restituiscono:
-  state(scene)             -> (ts int64 [ns], dict campo -> array) di vehicle_state a 100 Hz
-  ego(scene)               -> brake_lib.EgoTrack (posa ego, 20 Hz)
-  keyframes(scene)         -> lista di brake_lib.Keyframe (annotazioni 3D, 2 Hz)
-  frame(scene, t)          -> (jpeg bytes, ts) del CAM_FRONT più vicino a t, o (None, None)
-  frames(scene, a, b)      -> lista di (ts, jpeg bytes) CAM_FRONT nella finestra [a, b]
-  lidar(scene, a, b)       -> lista di (ts, array N x 4 float32: x, y, z, intensità) nella finestra
+ServerSource reads from mosaicod (the "real" path of the project); OfflineSource rebuilds
+the same objects from the nuScenes files, to check that server and files give the same numbers.
+Both return:
+  state(scene)             -> (ts int64 [ns], dict field -> array) of vehicle_state at 100 Hz
+  ego(scene)               -> brake_lib.EgoTrack (ego pose, 20 Hz)
+  keyframes(scene)         -> list of brake_lib.Keyframe (3D annotations, 2 Hz)
+  frame(scene, t)          -> (jpeg bytes, ts) of the CAM_FRONT frame closest to t, or (None, None)
+  frames(scene, a, b)      -> list of (ts, jpeg bytes) CAM_FRONT in the window [a, b]
+  lidar(scene, a, b)       -> list of (ts, N x 4 float32 array: x, y, z, intensity) in the window
 """
 from __future__ import annotations
 
 import numpy as np
 
-# i tipi custom vanno registrati prima di leggere dal server (vedi bug del punto 1)
+# custom types must be registered before reading from the server (see the point 1 bug)
 from .ontology_nuscenes import AnnotatedObjects, VehicleMonitorV2  # noqa: F401
 from .nusc_io import LIDAR, NuScenesMini
 from .nusc_map import yaw_from_quat_wxyz
@@ -83,7 +83,7 @@ class ServerSource:
     def topic(self, seq, name):
         sh = self.client.sequence_handler(seq)
         if sh is None:
-            raise SystemExit(f"sequence {seq} non trovata")
+            raise SystemExit(f"sequence {seq} not found")
         return sh.get_topic_handler(next(t for t in sh.topics if t.lstrip("/") == name))
 
     def state(self, s):
@@ -143,12 +143,12 @@ class ServerSource:
 
 
 def write_derived(client, scene, product, topic_name, ontology, messages, topic_meta, replace, script):
-    """Crea nuscenes_mini_<scena>__<product> con i metadati della sequence originale + provenienza."""
+    """Creates nuscenes_mini_<scene>__<product> with the metadata of the original sequence + provenance."""
     from mosaicolabs import SessionLevelErrorPolicy, TopicLevelErrorPolicy
     seq = f"nuscenes_mini_{scene}__{product}"
     if client.sequence_handler(seq) is not None:
         if not replace:
-            print(f"{seq} esiste già, salto (usa --replace)")
+            print(f"{seq} already exists, skipping (use --replace)")
             return False
         client.sequence_delete(seq)
     meta = dict(client.sequence_handler(f"nuscenes_mini_{scene}").user_metadata)
@@ -158,5 +158,5 @@ def write_derived(client, scene, product, topic_name, ontology, messages, topic_
                              on_error=TopicLevelErrorPolicy.Raise)
         for m in messages:
             tw.push(message=m)
-    print(f"scritto {seq}/{topic_name}")
+    print(f"written {seq}/{topic_name}")
     return True
