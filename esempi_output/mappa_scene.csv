@@ -1,0 +1,11 @@
+scene,location,is_night,is_rain,strisce_davanti,stop_line_davanti,semafori_30m,pedoni_su_strisce
+scene-0061,singapore-onenorth,False,False,3,7,12,16
+scene-0103,boston-seaport,False,False,3,7,5,12
+scene-0553,boston-seaport,False,False,1,3,11,7
+scene-0655,boston-seaport,False,False,5,13,0,0
+scene-0757,boston-seaport,False,False,4,2,9,1
+scene-0796,singapore-queenstown,False,False,1,1,10,0
+scene-0916,singapore-queenstown,False,False,0,3,0,0
+scene-1077,singapore-hollandvillage,True,False,1,1,9,0
+scene-1094,singapore-hollandvillage,True,True,2,7,10,21
+scene-1100,singapore-hollandvillage,True,False,0,3,7,1

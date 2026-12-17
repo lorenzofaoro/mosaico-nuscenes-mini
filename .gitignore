@@ -1,0 +1,23 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# outputs of the scripts (clips, plots, CSV): rebuilt by running the pipeline
+out/
+
+# nuScenes data and archives: never commit them (CC BY-NC-SA, several GB)
+data/
+*.tgz
+*.zip
+can_bus/
+samples/
+sweeps/
+v1.0-mini/
+maps/
+
+# editors and OS
+.vscode/
+.idea/
+.DS_Store

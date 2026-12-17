@@ -1,0 +1,5 @@
+policy,uguale_a_nuScenes_%,scarto_medio_ms,buchi
+Hold,100.0,35.417825,0
+AsOf(1.5T),100.0,35.417825,0
+Drop(T),100.0,35.417825,0
+Nearest(T/2),90.0,33.422575,0

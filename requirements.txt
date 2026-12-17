@@ -1,0 +1,7 @@
+mosaicolabs==0.9.0
+numpy
+pandas
+pyarrow
+matplotlib
+pillow
+shapely>=2.0

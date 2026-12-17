@@ -1,0 +1,254 @@
+"""Punto 2: frenate trovate dal server e causa candidata da mappa e annotazioni 3D.
+
+1. Le frenate le trova mosaicod: query su vehicle_state (punto 1) con
+     accel_x < --decel  E  speed_mps > --v-min      (anche frenata rigenerativa, senza pedale)
+     brake_bar > --brake E  speed_mps > --v-min      (pedale)
+   e clusterize lato server. La soglia di velocità esclude l'auto ferma col piede sul freno
+   (scene-1100) e il mantenimento automatico (scene-0553).
+2. Per ogni frenata il client scarica solo ciò che serve: vehicle_state, ego/pose e ann/objects
+   della scena, il frame CAM_FRONT all'inizio della frenata. La mappa è locale (statica).
+3. Assegna la causa candidata (brake_lib.py) e scrive i risultati in Mosaico come topic
+   events/brake nella sequence nuscenes_mini_<scena>__brake_events (cancellabile con --replace).
+4. Salva out/frenate/eventi.csv, cause.png e un'immagine per evento: frame, vista dall'alto, curve.
+
+  python 07_frenate.py --root ~/data/nuscenes
+  python 07_frenate.py --root ~/data/nuscenes --decel -1.5 --replace
+  python 07_frenate.py --root ~/data/nuscenes --source offline --no-write   # stessa logica dai file
+"""
+import argparse
+import io
+from dataclasses import asdict
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+from nusc_io import LIDAR, NuScenesMini
+from ontology_nuscenes import AnnotatedObjects, BrakeEvent, VehicleMonitorV2  # prima di leggere dal server
+from nusc_map import NuScenesMap, corridor_polygon, yaw_from_quat_wxyz
+import brake_lib as B
+
+ap = argparse.ArgumentParser()
+ap.add_argument("--root", required=True)
+ap.add_argument("--source", choices=["mosaico", "offline"], default="mosaico")
+for f, d in vars(B.Params()).items():
+    ap.add_argument("--" + f.replace("_", "-"), type=type(d), default=d)
+ap.add_argument("--no-write", action="store_true")
+ap.add_argument("--replace", action="store_true")
+ap.add_argument("--no-plots", action="store_true")
+ap.add_argument("--out", default="out/frenate")
+ap.add_argument("--host", default="localhost")
+ap.add_argument("--port", type=int, default=6726)
+args = ap.parse_args()
+P = B.Params(**{f: getattr(args, f) for f in vars(B.Params())})
+out = Path(args.out)
+out.mkdir(parents=True, exist_ok=True)
+MS = 1_000_000
+
+ds = NuScenesMini(args.root)
+scenes = ds.scene_names()
+maps = {}
+
+
+def scene_map(scene):
+    loc = ds.scene_metadata(scene)["location"]
+    if loc not in maps:
+        maps[loc] = NuScenesMap(args.root, loc)
+    return maps[loc]
+
+
+# ================================================================== sorgenti (sources.py)
+from sources import OfflineSource, ServerSource
+
+
+class Offline(OfflineSource):
+    def events(self):
+        out = {}
+        for s, d in self.st.items():
+            ts, v = d.timestamp_ns.to_numpy(), d.speed_mps.to_numpy()
+            a = B.intervals_from_mask(ts, (d.accel_x.to_numpy() < P.decel) & (v > P.v_min), P.gap_ms * MS)
+            b = B.intervals_from_mask(ts, (d.brake_bar.to_numpy() > P.brake_bar) & (v > P.v_min), P.gap_ms * MS)
+            out[s] = B.merge(a + b, P.gap_ms * MS)
+        return out
+
+
+class Server(ServerSource):
+    def events(self):
+        """Le due query girano su mosaicod; al client arrivano solo gli intervalli."""
+        from mosaicolabs import Query, QueryOntologyCatalog, QuerySequence
+        VS = VehicleMonitorV2
+        conds = {"decelerazione": [VS.Q.accel_x.lt(P.decel), VS.Q.speed_mps.gt(P.v_min)],
+                 "pedale": [VS.Q.brake_bar.gt(P.brake_bar), VS.Q.speed_mps.gt(P.v_min)]}
+        found = {s: [] for s in scenes}
+        for name, exprs in conds.items():
+            cat = QueryOntologyCatalog()
+            for e in exprs:
+                cat = cat.with_expression(e)
+            resp = self.client.query(query=Query(
+                QuerySequence().with_name_match("nuscenes_mini_*__vehicle_state"), cat))
+            n = 0
+            for item in resp or []:
+                s = item.sequence.name.replace("nuscenes_mini_", "").replace("__vehicle_state", "")
+                for topic in item.topics:
+                    for c in topic.clusterize(clustering_dt_ns=P.gap_ms * MS):
+                        found[s].append((c.timerange.start, c.timerange.end))
+                        n += 1
+            print(f"query lato server '{name}': {n} intervalli")
+        return {s: B.merge(v, P.gap_ms * MS) for s, v in found.items()}
+
+
+src = Server(args.host, args.port) if args.source == "mosaico" else Offline(ds)
+
+# ================================================================== eventi e cause
+intervals = src.events()
+events, ctx = [], {}
+for s in scenes:
+    ivs = [(a, b) for a, b in intervals.get(s, []) if (b - a) / 1e9 >= P.min_dur_s]
+    if not ivs:
+        continue
+    st_ts, st = src.state(s)
+    ego, kfs, m = src.ego(s), src.keyframes(s), scene_map(s)
+    speed_at = lambda t, st_ts=st_ts, st=st: float(np.interp(t, st_ts, st["speed_mps"]))
+    for a, b in ivs:
+        ev = B.describe_state(B.Event(s, int(a), int(b)), st_ts, st)
+        ev = B.assign_cause(ev, ego, kfs, m, speed_at, P)
+        events.append(ev)
+        ctx[id(ev)] = (st_ts, st, ego, kfs, m)
+
+rows = []
+for ev in events:
+    st_ts = ctx[id(ev)][0]
+    r = {k: v for k, v in asdict(ev).items() if k not in ("causes", "dist")}
+    r["t_start_s"] = round((ev.start_ns - st_ts[0]) / 1e9, 2)
+    r.update({f"has_{k}": v for k, v in ev.causes.items()})
+    r.update({f"dist_{k}_m": None if v is None else round(v, 1) for k, v in ev.dist.items()})
+    rows.append(r)
+df = pd.DataFrame(rows)
+df.to_csv(out / f"eventi_{args.source}.csv", index=False)
+print(f"\n{len(events)} frenate ({args.source})\n")
+if len(df):
+    print(df[["scene", "t_start_s", "duration_s", "v_start", "v_min", "peak_decel", "brake_max_bar", "used_pedal",
+              "cause_main", "confidence", "dist_pedone_m", "dist_veicolo_m", "dist_ostacolo_m", "dist_strisce_m",
+              "dist_stop_m", "stop_type", "curve_deg", "vehicle_merging"]].round(2).to_string(index=False))
+    print("\nCause principali:", df.cause_main.value_counts().to_dict())
+
+# ================================================================== scrittura in Mosaico
+if args.source == "mosaico" and not args.no_write:
+    from mosaicolabs import Header, Message, SessionLevelErrorPolicy, Time, TopicLevelErrorPolicy
+    client = src.client
+    for s in sorted({e.scene for e in events}):
+        seq = f"nuscenes_mini_{s}__brake_events"
+        if client.sequence_handler(seq) is not None:
+            if not args.replace:
+                print(f"{seq} esiste già, salto (usa --replace)")
+                continue
+            client.sequence_delete(seq)
+        meta = dict(client.sequence_handler(f"nuscenes_mini_{s}").user_metadata)
+        meta.update({"derived": True, "product": "brake_events", "source_sequence": f"nuscenes_mini_{s}",
+                     "script": "07_frenate.py"})
+        nz = lambda v: None if v is None else float(v)
+        with client.sequence_create(sequence_name=seq, metadata=meta, on_error=SessionLevelErrorPolicy.Delete) as sw:
+            tw = sw.topic_create(topic_name="events/brake", metadata={**vars(P), "note": "causa candidata, euristica"},
+                                 ontology_type=BrakeEvent, on_error=TopicLevelErrorPolicy.Raise)
+            for ev in [e for e in events if e.scene == s]:
+                tw.push(message=Message(timestamp_ns=ev.start_ns, data=BrakeEvent(
+                    header=Header(timestamp=Time.from_nanoseconds(ev.start_ns), frame_id="ego"),
+                    duration_s=ev.duration_s, end_offset_ns=ev.end_ns - ev.start_ns, peak_decel=ev.peak_decel,
+                    v_start=ev.v_start, v_min=ev.v_min, stopped=ev.stopped, brake_max_bar=ev.brake_max_bar,
+                    used_pedal=ev.used_pedal, cause_main=ev.cause_main, confidence=ev.confidence,
+                    has_pedestrian=ev.causes["pedone"], has_vehicle=ev.causes["veicolo"],
+                    has_obstacle=ev.causes["ostacolo"], vehicle_merging=ev.vehicle_merging, has_curve=ev.causes["curva"], curve_deg=ev.curve_deg,
+                    has_crosswalk=ev.causes["strisce"], has_stop_line=ev.causes["stop"], stop_line_type=ev.stop_type,
+                    dist_pedestrian_m=nz(ev.dist["pedone"]), dist_vehicle_m=nz(ev.dist["veicolo"]),
+                    closing_speed_mps=nz(ev.closing_speed), dist_crosswalk_m=nz(ev.dist["strisce"]),
+                    dist_stop_line_m=nz(ev.dist["stop"]), dist_obstacle_m=nz(ev.dist["ostacolo"]))))
+        print(f"scritto {seq}/events/brake")
+
+# ================================================================== immagini
+if args.no_plots or not events:
+    raise SystemExit
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+from PIL import Image
+
+COL = {"pedone": "#d62728", "veicolo": "#ff7f0e", "ostacolo": "#8c564b", "strisce": "#1f77b4", "stop": "#9467bd",
+       "curva": "#17becf", "nessuna": "#7f7f7f"}
+fig, ax = plt.subplots(figsize=(6, 3))
+vc = df.cause_main.value_counts().reindex(B.CAUSES, fill_value=0)
+ax.bar(vc.index, vc.values, color=[COL[c] for c in vc.index])
+ax.set_title(f"Causa candidata delle {len(df)} frenate (euristica)", fontsize=10)
+fig.tight_layout()
+fig.savefig(out / "cause.png", dpi=110)
+plt.close(fig)
+
+for ev in events:
+    st_ts, st, ego, kfs, m = ctx[id(ev)]
+    jpg, t_cam = src.frame(ev.scene, ev.start_ns)
+    t2 = ev.start_ns + int(min(max(ev.duration_s, 1.0), 2.5) * 1e9)
+    jpg2, t_cam2 = src.frame(ev.scene, t2)
+    fig, axs = plt.subplots(1, 4, figsize=(24, 5.5), gridspec_kw={"width_ratios": [1.6, 1.6, 1, 1.2]})
+    title = (f"{ev.scene} · frenata a {(ev.start_ns - st_ts[0]) / 1e9:.1f} s · causa candidata: {ev.cause_main.upper()}"
+             f" (conf. {ev.confidence:.2f}) · {ev.v_start * 3.6:.0f}->{ev.v_min * 3.6:.0f} km/h, "
+             f"picco {ev.peak_decel:.1f} m/s², freno {ev.brake_max_bar:.0f} bar")
+    # 1. frame
+    if jpg is not None:
+        axs[0].imshow(Image.open(io.BytesIO(jpg)))
+        axs[0].set_title(f"CAM_FRONT ({(t_cam - ev.start_ns) / 1e6:+.0f} ms dall'inizio frenata)", fontsize=9)
+    else:
+        axs[0].text(0.5, 0.5, "frame non disponibile", ha="center")
+    axs[0].axis("off")
+    if jpg2 is not None:
+        axs[1].imshow(Image.open(io.BytesIO(jpg2)))
+        axs[1].set_title(f"CAM_FRONT {(t_cam2 - ev.start_ns) / 1e9:+.1f} s dopo", fontsize=9)
+    axs[1].axis("off")
+    # 2. vista dall'alto all'inizio frenata
+    x, y, yaw = ego.at(ev.start_ns)
+    a = axs[2]
+    for layer, fc in (("walkway", "#e5e5e5"), ("ped_crossing", "#9ecae1"), ("stop_line", "#fc9272")):
+        for rec in m.near(layer, x, y, 45):
+            for part in getattr(rec.geom, "geoms", [rec.geom]):
+                a.fill(*part.exterior.xy, fc=fc, ec="none")
+    path = B.future_path(ego, ev.start_ns, P.veh_dist + B.FRONT_OFFSET_M)
+    a.plot(*path.xy, color="#ff7f0e", ls="--", lw=1)
+    a.fill(*path.buffer(P.veh_half_width).exterior.xy, fc="none", ec="#ff7f0e", ls=":", lw=0.8)
+    car = corridor_polygon((x, y), yaw, 4.1, 0.9, -0.8)
+    a.fill(*car.exterior.xy, fc="black")
+    for o in B.objects_at(kfs, ev.start_ns).values():
+        if o["category"].startswith("human"):
+            c = "red"
+        elif o["category"].startswith("movable_object"):
+            c = "#8c564b"
+        elif o["category"].startswith("vehicle"):
+            c = "#bbbbbb" if ("parked" in o.get("attribute", "") or "without_rider" in o.get("attribute", "")) else "#ff7f0e"
+        else:
+            continue
+        a.plot(o["x"], o["y"], "o", ms=4 if c in ("red", "#8c564b") else 6, color=c, alpha=0.8)
+    # traiettorie dei veicoli nei 6 s successivi (per vedere chi taglia la strada)
+    for tok, o in B.objects_at(kfs, ev.start_ns).items():
+        if o["category"].startswith("vehicle") and "parked" not in o.get("attribute", ""):
+            tr = [(k.objs[tok]["x"], k.objs[tok]["y"]) for k in kfs
+                  if ev.start_ns <= k.ts <= ev.start_ns + P.merge_horizon_s * 1e9 and tok in k.objs]
+            if len(tr) > 1:
+                a.plot(*zip(*tr), color="#ff7f0e", lw=0.8, alpha=0.7)
+    a.set_xlim(x - 45, x + 45); a.set_ylim(y - 45, y + 45); a.set_aspect("equal")
+    a.set_title("vista dall'alto: pedoni rossi, veicoli arancio (grigi = parcheggiati), coni marroni,\nstrisce blu, stop line rosa, percorso futuro tratteggiato, scie = veicoli nei 6 s dopo", fontsize=9)
+    a.set_xticks([]); a.set_yticks([])
+    # 3. curve
+    a = axs[3]
+    w = (st_ts >= ev.start_ns - 4e9) & (st_ts <= ev.end_ns + 3e9)
+    tt = (st_ts[w] - ev.start_ns) / 1e9
+    a.plot(tt, st["speed_mps"][w] * 3.6, label="velocità (km/h)")
+    a.plot(tt, st["brake_bar"][w], label="freno (bar)")
+    a.plot(tt, st["accel_x"][w] * 5, label="accel. x 5 (m/s²)")
+    a.axvspan(0, (ev.end_ns - ev.start_ns) / 1e9, color="#ffd8d8", alpha=0.6)
+    a.axhline(0, color="gray", lw=0.5)
+    a.set_xlabel("s dall'inizio frenata")
+    a.legend(fontsize=8)
+    a.set_title("vehicle_state 100 Hz", fontsize=9)
+    fig.suptitle(title, fontsize=10)
+    fig.tight_layout()
+    f = out / f"{ev.scene}_{(ev.start_ns - st_ts[0]) / 1e9:04.1f}s.png"
+    fig.savefig(f, dpi=80)
+    plt.close(fig)
+print(f"\nimmagini in {out}/")

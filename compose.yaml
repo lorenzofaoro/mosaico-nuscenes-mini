@@ -1,0 +1,34 @@
+# Local Mosaico server for this project: PostgreSQL (metadata) + mosaicod (data store and queries).
+# Start:  docker compose up -d      Stop:  docker compose down      (data stays in the Docker volumes)
+# The password below is for LOCAL USE ONLY: the server listens on 127.0.0.1 and is not reachable
+# from other machines. Change it before exposing the server anywhere else.
+services:
+  database:
+    image: postgres:18
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: mosaico          # local use only
+      POSTGRES_DB: mosaico
+    volumes:
+      - pg-data:/var/lib/postgresql
+
+  mosaicod:
+    image: ghcr.io/mosaico-labs/mosaicod:0.9.0   # same version as the mosaicolabs SDK in requirements.txt
+    command: server --host 0.0.0.0 --port 6726 --log-level info
+    depends_on:
+      - database
+    restart: on-failure
+    environment:
+      MOSAICOD_DB_URL: postgresql://database:5432/mosaico
+      MOSAICOD_DB_USER: postgres
+      MOSAICOD_DB_PASSWORD: mosaico       # local use only
+      MOSAICOD_STORE_ENDPOINT: file:///data
+      MOSAICOD_STORE_BUCKET: mosaico
+    ports:
+      - "127.0.0.1:6726:6726"
+    volumes:
+      - mosaico-data:/data
+
+volumes:
+  mosaico-data:
+  pg-data:
