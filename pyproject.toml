@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=61"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -7,7 +7,8 @@ name = "mosaico-nuscenes"
 version = "0.1.0"
 description = "Testing Mosaico on nuScenes mini: multi-rate sensor alignment, event mining and ML-ready clip export"
 readme = "README.md"
-license = { text = "MIT" }
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.11"
 dependencies = [
     "mosaicolabs==0.9.0",
